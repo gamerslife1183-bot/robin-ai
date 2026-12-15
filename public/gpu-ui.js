@@ -83,7 +83,7 @@ export async function runOnGpu({ prompt, aspect, n = 1, grid, onImage }) {
 }
 
 // ---------------------------------------------------------------- full page (no Robin app needed)
-export function gpuPage({ installCard }) {
+export function gpuPage({ installCard, topBar }) {
   const ta = h("textarea", { rows: 4, placeholder: "Describe the image… e.g. a 25-year-old woman in a cozy kitchen holding a green smoothie, laughing, phone selfie" });
   const aspect = chipGroup(["9:16", "1:1", "4:5", "3:4", "16:9"].map((a) => [a, a === "9:16" ? "9:16 · Reels/TikTok" : a]), "9:16");
   const n = chipGroup([[1, "1"], [2, "2"], [4, "4"]], 1);
@@ -128,6 +128,7 @@ export function gpuPage({ installCard }) {
   const remove = h("button.btn.sm", { onclick: async () => { if (!confirm(`Remove the downloaded model from this browser? It frees about ${G.MODEL_INFO.downloadGB} GB; it downloads again next time.`)) return; await G.deleteModel(); toast("Model removed from this browser"); } }, "Remove downloaded model");
 
   return h("div.page", { style: { maxWidth: "1100px", margin: "28px auto" } },
+    topBar || null,
     h("h1", "Make images on your own GPU"),
     h("p.muted", "Nothing to install. Robin runs the image model right here in your browser, on your graphics card. Your prompts and pictures never leave this device and it's free. The first time, your browser downloads the model once and keeps it."),
     h("div.grid", { style: { gridTemplateColumns: "minmax(300px, 380px) 1fr", gap: "18px", alignItems: "start", marginTop: "18px" } },

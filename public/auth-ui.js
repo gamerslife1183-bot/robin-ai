@@ -69,6 +69,74 @@ function shell(...kids) {
   return root;
 }
 
+// Online page, but Robin isn't running on this computer (yet): sign-in comes first.
+// Signing in needs the Robin app, so this waits for it and opens the normal sign-in when it appears.
+// Making images on this device's GPU is offered as "skip for now".
+export function connectScreen({ onSkip, findRobin }) {
+  const win = "irm https://raw.githubusercontent.com/gamerslife1183-bot/robin-ai/main/install.ps1 | iex";
+  const mac = "curl -fsSL https://raw.githubusercontent.com/gamerslife1183-bot/robin-ai/main/install.sh | bash";
+  const code = (t) => h("pre.auth-code", t);
+  const dot = h("span.auth-dot");
+  const statusText = h("span", "Looking for Robin on this computer…");
+  const status = h("div.auth-status", dot, statusText);
+  const lna = h("div.auth-note", { style: { display: "none" } });
+  const root = shell(
+    h("h1", "Sign in to Robin"),
+    h("p.auth-sub", "Your studio runs in the Robin app on your computer. Start it and this page opens the sign-in by itself."),
+    status,
+    lna,
+    h("details.auth-help", { open: true },
+      h("summary", "Robin is installed - how do I start it?"),
+      h("div.small", h("b", "Windows: "), "double-click ", h("b", "Robin.ai"), " on your desktop."),
+      h("div.small", h("b", "Mac / Linux: "), "run ", h("code", "~/Robin.ai/start.sh"), " in Terminal."),
+    ),
+    h("details.auth-help",
+      h("summary", "Not installed yet? Install it free"),
+      h("div.small", h("b", "Windows"), " (PowerShell)"), code(win), h("div.row", copyBtn(win, "Copy")),
+      h("div.small", h("b", "Mac / Linux"), " (Terminal)"), code(mac), h("div.row", copyBtn(mac, "Copy")),
+    ),
+    h("div.auth-or", h("span", "or")),
+    h("button.btn.block", { onclick: () => { root.remove(); onSkip(); } }, "Skip for now - make images on this device's GPU"),
+    h("div.auth-foot", "Free and private: the picture is made in your browser. Videos, the agent and saving to your studio need sign-in."),
+    h("div.auth-foot.auth-legal", h("a", { href: "privacy.html", target: "_blank", rel: "noopener" }, "Privacy"), " · ", h("a", { href: "terms.html", target: "_blank", rel: "noopener" }, "Terms")),
+  );
+  // Chrome/Edge ask before a website may reach apps on this computer. If that was blocked, say how to undo it.
+  const checkPermission = async () => {
+    for (const name of ["local-network-access", "loopback-network", "local-network"]) {
+      try {
+        const p = await navigator.permissions.query({ name });
+        const show = () => {
+          if (p.state === "denied") {
+            lna.style.display = "";
+            lna.replaceChildren(h("b", "Your browser is blocking this page from reaching Robin. "), "Click the icon at the left of the address bar, open ", h("b", "Site settings"), ", set ", h("b", "Local network access"), " to ", h("b", "Allow"), ", then reload.");
+          } else if (p.state === "prompt") {
+            lna.style.display = "";
+            lna.replaceChildren("If your browser asks to let this site reach devices on your local network, choose ", h("b", "Allow"), ": that's how it talks to the Robin app.");
+          } else lna.style.display = "none";
+        };
+        show();
+        p.onchange = show;
+        return;
+      } catch {}
+    }
+  };
+  // only a public website (the online page) needs that permission; a page on this computer doesn't
+  if (!/^(localhost|127\.|\[::1\])/.test(location.hostname)) checkPermission();
+  let stop = false;
+  const look = async () => {
+    if (stop || !root.isConnected) return;
+    if (await findRobin()) {
+      stop = true;
+      dot.classList.add("ok");
+      statusText.textContent = "Found Robin - opening sign-in…";
+      return setTimeout(() => location.reload(), 600);
+    }
+    setTimeout(look, 3000);
+  };
+  setTimeout(look, 1500);
+  return root;
+}
+
 // Shows the sign-in / create-account screen. Resolves once signed in.
 export function signIn(st) {
   return new Promise((resolve) => {
