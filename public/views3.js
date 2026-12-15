@@ -182,7 +182,6 @@ const NODE_W = 250;
 export async function canvas(root) {
   await refreshState();
   let flow = { name: "Untitled flow", nodes: [], edges: [] };
-  let connecting = null; // node id whose output is being dragged
   let results = {};
   let mediaCache = (await api("/api/media?limit=2000")).media;
   const byId = (id) => mediaCache.find((m) => m.id === id);
@@ -205,6 +204,42 @@ export async function canvas(root) {
     draw();
   };
 
+  const ROLES = { ref: "Reference", product: "Product", person: "Person", style: "Style", scene: "Scene / background" };
+  const ROLE_TIPS = { ref: "Used as a general reference", product: "Robin keeps the product exactly as it is: shape, label, logo, colours", person: "Robin keeps this person's face and look", style: "Robin copies the lighting, colours and mood, not the content", scene: "Robin uses this as the place / background", main: "This is the image that gets edited" };
+  const takesInputs = (type) => !["media", "prompt"].includes(type);
+  const inputsPanel = (n) => {
+    const ins = flow.edges.filter((e) => e.to === n.id);
+    const roleable = ["image", "edit", "text"].includes(n.type);
+    if (!ins.length) {
+      if (n.type === "image" || n.type === "edit") return h("div.node-hint", "Drag images (product, person, style) and prompts into the left dot. You can connect as many as you like.");
+      return null;
+    }
+    return h("div.node-ins",
+      h("div.node-ins-h", `Inputs (${ins.length})`),
+      ...ins.map((e) => {
+        const src = flow.nodes.find((x) => x.id === e.from);
+        if (!src) return null;
+        const isMedia = S.nodeTypes?.[src.type]?.out === "media";
+        const mid = src.type === "media" ? src.data?.mediaId : results[src.id]?.media?.[0];
+        const m = mid && byId(mid);
+        const row = h("div.node-in",
+          m && m.kind === "image" ? h("span.node-in-thumb", mediaEl(m)) : h("span.ico-wrap.sm", icon(NODE_ICON[src.type] || "flows", 12)),
+          h("span.node-in-name", S.nodeTypes?.[src.type]?.label || src.type));
+        if (isMedia && roleable) {
+          const opts = n.type === "edit" ? { main: "Edit this", ...ROLES } : ROLES;
+          const sel = h("select", { title: "What this image is" }, Object.entries(opts).map(([v, l]) => h("option", { value: v, selected: (e.role || "ref") === v }, l)));
+          sel.title = ROLE_TIPS[e.role || "ref"];
+          sel.onchange = () => ((e.role = sel.value), (sel.title = ROLE_TIPS[sel.value]));
+          sel.onpointerdown = (ev) => ev.stopPropagation();
+          row.append(sel);
+        } else row.append(h("span.node-in-kind", isMedia ? "file" : "text"));
+        row.append(h("button.node-x", { title: "Disconnect", onclick: (ev) => { ev.stopPropagation(); flow.edges = flow.edges.filter((x) => x !== e); draw(); } }, "✕"));
+        return row;
+      }),
+    );
+  };
+
+  const newId = () => { let id; do id = `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`; while (flow.nodes.some((x) => x.id === id)); return id; };
   const modelFor = (type) => ({ image: "image", edit: "image", video: "video", voice: "tts", lipsync: "lipsync", text: "llm" })[type];
   const nodeBody = (n) => {
     const d = (n.data ||= {});
@@ -245,6 +280,8 @@ export async function canvas(root) {
         parts.push(h("label.toggle.small", fr, "2nd image = end frame"));
       }
     }
+    const panel = takesInputs(n.type) && inputsPanel(n);
+    if (panel) parts.unshift(panel);
     const r = results[n.id];
     if (r) {
       if (r.status === "failed") parts.push(h("div.small", { style: { color: "var(--bad)" } }, "⚠ " + r.error));
@@ -255,8 +292,8 @@ export async function canvas(root) {
     return parts;
   };
 
+  const path = (x1, y1, x2, y2) => { const k = Math.max(40, Math.min(120, Math.abs(x2 - x1) / 2)); return `M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2},${y2}`; };
   const drawWires = () => {
-    const path = (x1, y1, x2, y2) => `M${x1},${y1} C${x1 + 80},${y1} ${x2 - 80},${y2} ${x2},${y2}`;
     const els = flow.edges.map((e, i) => {
       const a = layer.querySelector(`[data-id="${e.from}"]`);
       const b = layer.querySelector(`[data-id="${e.to}"]`);
@@ -267,7 +304,7 @@ export async function canvas(root) {
       p.append(Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "title"), { textContent: "Click to remove" }));
       return p;
     });
-    wires.replaceChildren(...els.filter(Boolean));
+    wires.replaceChildren(...els.filter(Boolean), ...(liveWire ? [liveWire] : []));
     const maxX = Math.max(900, ...flow.nodes.map((n) => n.x + NODE_W + 80));
     const maxY = Math.max(560, ...[...layer.children].map((el) => el.offsetTop + el.offsetHeight + 60));
     wires.setAttribute("width", maxX);
@@ -282,8 +319,8 @@ export async function canvas(root) {
         const meta = S.nodeTypes?.[n.type] || { label: n.type };
         const r = results[n.id];
         const head = h("div.node-head", h("span.ico-wrap.sm", icon(NODE_ICON[n.type] || "flows", 14)), h("b", meta.label), h("span", { style: { flex: 1 } }), h("button.node-x", { title: "Run up to here", onclick: (e) => (e.stopPropagation(), run(n.id)) }, "▶"), h("button.node-x", { title: "Delete", onclick: (e) => { e.stopPropagation(); flow.nodes = flow.nodes.filter((x) => x.id !== n.id); flow.edges = flow.edges.filter((x) => x.from !== n.id && x.to !== n.id); draw(); } }, "✕"));
-        const inPort = h("div.port.in", { title: "Input", onpointerup: () => { if (connecting && connecting !== n.id && !flow.edges.some((e) => e.from === connecting && e.to === n.id)) flow.edges.push({ from: connecting, to: n.id }); connecting = null; board.classList.remove("linking"); draw(); } });
-        const outPort = h("div.port.out", { title: "Drag to connect", onpointerdown: (e) => { e.stopPropagation(); connecting = n.id; board.classList.add("linking"); } });
+        const inPort = takesInputs(n.type) ? h("div.port.in", { title: "Input - drag from here to a node that feeds this one", onpointerdown: (e) => startLink(e, n.id, "in") }) : null;
+        const outPort = h("div.port.out", { title: "Drag onto another node to connect", onpointerdown: (e) => startLink(e, n.id, "out") });
         const el = h("div.node", { "data-id": n.id, class: r?.status || "", style: { left: `${n.x}px`, top: `${n.y}px`, width: `${NODE_W}px` } }, inPort, outPort, head, h("div.node-body", ...nodeBody(n)));
         head.onpointerdown = (e) => {
           if (e.target.closest("button")) return;
@@ -303,10 +340,74 @@ export async function canvas(root) {
         return el;
       }),
     );
-    if (!flow.nodes.length) layer.append(h("div.canvas-empty", h("div", { style: { fontFamily: "var(--serif)", fontSize: "26px" } }, "Start a flow"), h("div.small.muted", "Describe it above and let Robin build it, or add nodes from the toolbar. Paste an image (Ctrl+V) or drop files here to add them. Drag from a node's right dot to another node's left dot to connect them.")));
+    if (!flow.nodes.length) layer.append(h("div.canvas-empty", h("div", { style: { fontFamily: "var(--serif)", fontSize: "26px" } }, "Start a flow"), h("div.small.muted", "Describe it above and let Robin build it, or add nodes from the toolbar. Paste an image (Ctrl+V) or drop files here to add them. To connect, drag from a node's right dot and let go anywhere on the next node - one node can take many inputs.")));
     requestAnimationFrame(drawWires);
   };
-  board.addEventListener("pointerup", () => { if (connecting) { connecting = null; board.classList.remove("linking"); } });
+
+  // ---- connecting nodes: drag from a dot and let go anywhere on the other node ----
+  let liveWire = null;
+  const upstream = (id, seen = new Set()) => { for (const e of flow.edges) if (e.to === id && !seen.has(e.from)) seen.add(e.from), upstream(e.from, seen); return seen; };
+  const connect = (from, to) => {
+    if (!from || !to || from === to) return;
+    const target = flow.nodes.find((x) => x.id === to);
+    if (!takesInputs(target?.type)) return toast(`${S.nodeTypes?.[target?.type]?.label || "That node"} doesn't take inputs - connect it the other way round.`);
+    if (flow.edges.some((e) => e.from === from && e.to === to)) return;
+    if (upstream(from).has(to)) return toast("That would make a loop.");
+    flow.edges.push({ from, to });
+    draw();
+  };
+  const startLink = (e, id, dir) => {
+    if (e.button) return;
+    e.preventDefault();
+    e.stopPropagation();
+    window.getSelection()?.removeAllRanges();
+    document.activeElement?.blur?.();
+    const fromEl = layer.querySelector(`[data-id="${id}"]`);
+    const ax = dir === "out" ? fromEl.offsetLeft + fromEl.offsetWidth : fromEl.offsetLeft;
+    const ay = fromEl.offsetTop + 26;
+    liveWire = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    liveWire.classList.add("live");
+    wires.append(liveWire);
+    board.classList.add("linking");
+    let hover = null;
+    const nodeAt = (ev) => {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.(".node");
+      return el && el.dataset.id !== id && layer.contains(el) ? el : null;
+    };
+    const move = (ev) => {
+      const r = layer.getBoundingClientRect();
+      const x = ev.clientX - r.left, y = ev.clientY - r.top;
+      liveWire.setAttribute("d", dir === "out" ? path(ax, ay, x, y) : path(x, y, ax, ay));
+      const t = nodeAt(ev);
+      if (t !== hover) {
+        hover?.classList.remove("link-target");
+        hover = t;
+        hover?.classList.add("link-target");
+      }
+      // scroll the board when dragging near its edges
+      const b = board.getBoundingClientRect();
+      if (ev.clientX > b.right - 30) board.scrollLeft += 12; else if (ev.clientX < b.left + 30) board.scrollLeft -= 12;
+      if (ev.clientY > b.bottom - 30) board.scrollTop += 12; else if (ev.clientY < b.top + 30) board.scrollTop -= 12;
+    };
+    const up = (ev) => {
+      if (ev?.type === "pointerup") {
+        hover?.classList.remove("link-target");
+        hover = nodeAt(ev); // where the mouse was let go decides
+      }
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+      board.classList.remove("linking");
+      hover?.classList.remove("link-target");
+      liveWire?.remove();
+      liveWire = null;
+      if (hover) dir === "out" ? connect(id, hover.dataset.id) : connect(hover.dataset.id, id);
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
+    move(e);
+  };
 
   // ---- paste / drop images onto the canvas ----
   let pointer = null; // last mouse position over the board, in canvas coordinates
@@ -339,7 +440,7 @@ export async function canvas(root) {
         target = null;
       } else {
         const base = pointer ? { x: Math.max(0, Math.round(pointer.x - NODE_W / 2)), y: Math.max(0, Math.round(pointer.y - 30)) } : { x: 40 + (flow.nodes.length % 4) * 290, y: 40 + Math.floor(flow.nodes.length / 4) * 240 };
-        flow.nodes.push({ id: `n${Date.now().toString(36)}${i}`, type: "media", x: base.x + i * 30, y: base.y + i * 30, data: { mediaId: m.id } });
+        flow.nodes.push({ id: newId(), type: "media", x: base.x + i * 30, y: base.y + i * 30, data: { mediaId: m.id } });
       }
       i++;
     }
@@ -374,7 +475,7 @@ export async function canvas(root) {
 
   const addNode = (type) => {
     const i = flow.nodes.length;
-    const id = `n${Date.now().toString(36)}`;
+    const id = newId();
     flow.nodes.push({ id, type, x: 40 + (i % 4) * 290, y: 40 + Math.floor(i / 4) * 240, data: {} });
     draw();
   };
