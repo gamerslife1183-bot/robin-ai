@@ -735,11 +735,34 @@ export function settings(root) {
       toast("Settings saved", "ok");
     });
 
+  const cl = S.cloud || {};
+  const when = (t) => (t ? new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "");
+  const cloudCard = h(
+    "div.card.stack",
+    { style: { gap: "6px", marginTop: "12px" } },
+    h("div.row", h("b", "Firebase backup"), h("span.badge" + (cl.enabled && !cl.lastError ? ".ok" : ""), { style: { marginLeft: "auto" } }, cl.enabled ? (cl.lastError ? "problem" : "on") : "off")),
+    cl.enabled
+      ? h(
+          "div.small.muted",
+          cl.lastError
+            ? `Can't reach Firebase right now: ${cl.lastError}. Robin keeps working and retries every 30 seconds.`
+            : `Accounts, settings, API keys, brands and history are saved to Firestore in project ${cl.project}${cl.lastSync ? ` (last saved ${when(cl.lastSync)})` : ""}. A new computer with the same key gets them back on start. Images and videos stay on this computer.`,
+        )
+      : h(
+          "div.small.muted",
+          "Off. To turn it on: Firebase console → Project settings → Service accounts → Generate new private key, move the downloaded .json file into ",
+          h("code", cl.keyDir || "~/.robin"),
+          ", then restart Robin.",
+        ),
+  );
   root.append(
     page(
       "Settings",
-      "Keys are stored only on this computer (robin-ai/data/config.json) and sent only to the provider they belong to. Add as many or as few as you like.",
+      cl.enabled
+        ? "Keys are stored on this computer (robin-ai/data/config.json) and backed up to your Firebase. They are only ever sent to the provider they belong to."
+        : "Keys are stored only on this computer (robin-ai/data/config.json) and sent only to the provider they belong to. Add as many or as few as you like.",
       h("a.card.row.acct-link", { href: "#/account" }, h("div.stack", { style: { gap: "3px" } }, h("b", "Account & team"), h("div.small.muted", "Sign in with Google, invite people, roles, passwords")), h("span.btn.sm", { style: { marginLeft: "auto" } }, "Open →")),
+      cloudCard,
       h("h2", { style: { marginTop: "24px" } }, "Connections"),
       h("div.grid.cols-2", conns),
       h("h2", { style: { marginTop: "24px" } }, "Local models (free, on your PC)"),

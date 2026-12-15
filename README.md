@@ -84,6 +84,16 @@ Robin has real accounts: email and password, or **Continue with Google**. Click 
 - Robin on your PC is reachable only from that PC. To give teammates logins from anywhere, run Robin on a server ([DEPLOY.md](DEPLOY.md)).
 - Claude Desktop and Claude Code on the same PC keep working without a token.
 
+## Back up your data to Firebase (optional, free)
+
+Robin keeps its data in `data/` on your computer. To also keep it in your own Firebase project, so it survives a reinstall and moves to a new computer:
+
+1. In the [Firebase console](https://console.firebase.google.com/), add Firebase to a Google Cloud project and create a **Firestore** database (production mode: nothing can read it except Robin's key).
+2. **Project settings → Service accounts → Generate new private key.** Move the downloaded `.json` file into a folder named `.robin` in your user folder (`C:\Users\you\.robin` on Windows, `~/.robin` on Mac/Linux). Never put it in the Robin folder or on GitHub.
+3. Restart Robin. The start-up log says `Firebase backup: on`, and *Settings → Firebase backup* shows when it last saved.
+
+Accounts, sign-in settings, API keys, brands, scripts, chats and history are copied to Firestore a few seconds after each change. When Robin starts with the same key on another computer, it restores them first. Images and videos stay on the computer that made them (Firebase file storage needs a paid plan). Set `ROBIN_FIREBASE_KEY=path\to\key.json` to keep the key somewhere else, or `ROBIN_FIREBASE=off` to turn the backup off.
+
 ## Features
 
 - **Robin Agent**: chat with Claude. It plans the campaign, writes hooks and scripts, and calls the tools itself (generate image, edit, product-in-hand, video, talking actor). It can also see images you attach.
