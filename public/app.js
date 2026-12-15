@@ -145,28 +145,15 @@ function renderNav(active) {
   const all = ["anthropic", "google", "openai", "fal", "replicate", "elevenlabs"];
   const on = all.filter(keyOk).length;
   const brand = S.brands.find((b) => b.id === S.activeBrandId);
-  const initial = (brand?.name || "R").trim()[0].toUpperCase();
   document.getElementById("sidebar-foot").replaceChildren(
+    h("a.rail-brand", { href: "#/brands", title: brand ? `Active brand: ${brand.name} - Robin writes for it. Click to edit or switch.` : "Brand Brain - tell Robin about your brand", class: (active === "brands" ? "active " : "") + (brand ? "on" : "") }, h("span.tile", icon("brands", 17)), h("span.lbl", brand ? brand.name : "Brand")),
     h("a.rail-keys", { href: "#/settings", title: `${on}/${all.length} providers connected - manage keys`, class: on ? "" : "none" }, icon("connect", 15), h("b", `${on}/${all.length}`)),
     h("a.rail-icon", { href: "#/usage", title: "Usage", class: active === "usage" ? "active" : "" }, icon("usage", 19)),
     h("a.rail-icon", { href: "#/settings", title: "Settings", class: active === "settings" ? "active" : "" }, icon("gear", 19)),
     ...(S.me && !S.meLocal ? [h("a.rail-user", { href: "#/account", title: `Signed in as ${S.me.name || S.me.email} (${S.me.role}) - account & team`, class: active === "account" ? "active" : "" }, avatar(S.me, 30)), h("button.rail-icon", { title: "Sign out", onclick: signOut }, icon("logout", 18))] : []),
-    h("a.rail-acct", { href: "#/brands", title: brand ? `Brand: ${brand.name}` : "Set up your brand" }, h("span.av", initial), h("span", brand ? brand.name.slice(0, 9) : "Brand")),
   );
   const crumbs = document.getElementById("crumbs");
   if (crumbs) crumbs.textContent = TITLES[active] || "Robin";
-}
-
-function renderBrands() {
-  const sel = document.getElementById("brand-select");
-  sel.replaceChildren(h("option", { value: "" }, S.brands.length ? "No brand" : "Add a brand…"), ...S.brands.map((b) => h("option", { value: b.id, selected: b.id === S.activeBrandId }, b.name)));
-  sel.onchange = async () => {
-    if (!sel.value && !S.brands.length) return (location.hash = "#/brands");
-    await api("/api/brands/active", { body: { id: sel.value || null } });
-    S.activeBrandId = sel.value || null;
-    renderNav(current);
-    toast(sel.value ? `Robin is now writing for ${S.brands.find((b) => b.id === sel.value).name}` : "No active brand");
-  };
 }
 
 // ---------- search / command palette ----------
@@ -267,12 +254,10 @@ async function boot() {
   await ensureSignedIn();
   await refreshState();
   V.installActions();
-  renderBrands();
   setupSearch();
-  window.addEventListener("robin:brands", () => (renderBrands(), renderNav(current)));
+  window.addEventListener("robin:brands", () => renderNav(current));
   window.addEventListener("hashchange", async () => {
     await refreshState().catch(() => {});
-    renderBrands();
     route();
   });
   const { jobs } = await api("/api/jobs?limit=20");
