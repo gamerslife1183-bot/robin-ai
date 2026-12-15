@@ -309,12 +309,19 @@ function drawSettings(box, v, me, redraw) {
   const sync = () => (domainField.style.display = join.value === "domain" ? "" : "none");
   join.onchange = sync;
   sync();
-  const cid = h("input", { type: "text", value: st.googleClientId || "", placeholder: "1234567890-abc123.apps.googleusercontent.com", disabled: st.googleFromEnv, spellcheck: "false" });
+  const gmode = h(
+    "select",
+    { disabled: st.googleFromEnv },
+    h("option", { value: "builtin", selected: st.googleMode === "builtin", disabled: !st.builtinGoogle }, "On - Robin's built-in Google sign-in"),
+    h("option", { value: "custom", selected: st.googleMode === "custom" }, "On - my own Google Client ID"),
+    h("option", { value: "off", selected: st.googleMode === "off" }, "Off"),
+  );
+  const cid = h("input", { type: "text", value: st.customClientId || "", placeholder: "1234567890-abc123.apps.googleusercontent.com", disabled: st.googleFromEnv, spellcheck: "false" });
   const requireLocal = h("input", { type: "checkbox", checked: st.requireLocal !== false });
   const origins = [...new Set([location.origin.startsWith("http://localhost") || location.origin.startsWith("http://127.") ? location.origin : null, HOSTED ? location.origin : null, "http://localhost:4477", ONLINE_ORIGIN].filter(Boolean))];
   const steps = h(
     "details.g-steps",
-    h("summary", "How to get a Google Client ID (free, about 3 minutes)"),
+    h("summary", "How to get your own Google Client ID (free, about 3 minutes)"),
     h(
       "ol",
       h("li", "Open ", h("a", { href: "https://console.cloud.google.com/auth/clients", target: "_blank", rel: "noopener" }, "Google Cloud Console → Clients"), " and sign in. Pick or create a project (any name, e.g. Robin)."),
@@ -325,17 +332,33 @@ function drawSettings(box, v, me, redraw) {
       h("li", "New origins can take a few minutes to start working on Google's side."),
     ),
   );
+  const cidField = field("Your Google Client ID", cid);
+  const gNote = h("div.small.muted");
+  const gsync = () => {
+    const m = st.googleFromEnv ? "env" : gmode.value;
+    cidField.style.display = m === "custom" ? "" : "none";
+    steps.style.display = m === "custom" ? "" : "none";
+    gNote.textContent =
+      m === "builtin" ? "✓ Works right away on this computer (localhost:4477) and on the online page. Nothing to set up."
+      : m === "off" ? (st.builtinGoogle ? "People sign in with email and password only." : "People sign in with email and password only. Robin's built-in Google sign-in only works for a local Robin on port 4477; to use Google here, add your own Client ID.")
+      : m === "custom" ? "Use this if Robin runs on a server or another address. Make a Web client in Google Cloud and add this address as an Authorized JavaScript origin."
+      : "";
+  };
+  gmode.onchange = gsync;
+  gsync();
   box.replaceChildren(
     h(
       "div.card.stack",
       h("div.grid.cols-2", field("Who can create an account", join), domainField),
-      field("Google Client ID", cid, st.googleFromEnv ? "set by GOOGLE_CLIENT_ID on the server" : st.googleClientId ? "✓ Google sign-in is on" : "empty = Google button is off"),
+      field("Sign in with Google", gmode, st.googleFromEnv ? "set by GOOGLE_CLIENT_ID on the server" : ""),
+      gNote,
+      cidField,
       steps,
       v.serverMode
         ? h("div.small.muted", "Robin runs as a server, so everyone must always sign in.")
         : h("label.row", { style: { gap: "10px", cursor: "pointer" } }, requireLocal, h("span", h("b", "Require sign-in on this computer"), h("span.small.muted", " - turn off to open Robin without signing in (only the owner can change this)"))),
       h("div.row.end", h("button.btn.primary", { onclick: (e) => busy(e.currentTarget, async () => {
-        const body = { join: join.value, domain: domain.value, ...(st.googleFromEnv ? {} : { googleClientId: cid.value }) };
+        const body = { join: join.value, domain: domain.value, ...(st.googleFromEnv ? {} : gmode.value === "custom" ? { googleClientId: cid.value, googleMode: "custom" } : { googleMode: gmode.value }) };
         if (!v.serverMode && me.role === "owner") body.requireLocal = requireLocal.checked;
         redraw(await api("/api/auth/settings", { body }));
         toast("Sign-in settings saved", "ok");
