@@ -337,7 +337,7 @@ export function modelSelect(kind, value, filter = () => true, { allowDefault = t
   if (allowDefault) sel.append(h("option", { value: "" }, `Default (${(S.config.defaults?.[kind === "image" ? "image" : kind] || "").split(":").pop() || "auto"})`));
   const groups = {};
   for (const m of list) (groups[m.provider] ||= []).push(m);
-  for (const [p, ms] of Object.entries(groups)) sel.append(h("optgroup", { label: PROVIDER_NAMES[p] || p }, ms.map((m) => h("option", { value: m.id, selected: m.id === value }, m.name + (keyOk(p) ? "" : "  · needs key")))));
+  for (const [p, ms] of Object.entries(groups)) sel.append(h("optgroup", { label: PROVIDER_NAMES[p] || p }, ms.map((m) => h("option", { value: m.id, selected: m.id === value }, m.name + (modelKeyOk(m) ? "" : "  · needs key")))));
   sel.append(h("option", { value: "__custom" }, "Custom model id…"));
   if (value && !list.some((m) => m.id === value)) sel.append(h("option", { value, selected: true }, value));
   sel.addEventListener("change", () => {
@@ -353,7 +353,13 @@ export function modelSelect(kind, value, filter = () => true, { allowDefault = t
 
 export function keyOk(provider) {
   if (provider === "local") return true;
+  if (provider === "google") return !!(S.config.keys?.google || S.config.keys?.vertex);
   return !!S.config.keys?.[provider];
+}
+// A Vertex AI key covers Google's Gemini models only; Imagen and Veo need the AI Studio key.
+export function modelKeyOk(m) {
+  if (m.provider === "google" && !S.config.keys?.google) return !!S.config.keys?.vertex && m.id.startsWith("google:gemini");
+  return keyOk(m.provider);
 }
 
 export function chipGroup(options, value, { multi = false, onChange } = {}) {

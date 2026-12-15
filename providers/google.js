@@ -1,5 +1,8 @@
 // Google Gemini API: Gemini (text + vision + video understanding), Nano Banana / Imagen (images), Veo (video).
+// With a Vertex AI API key (express mode) Gemini models - text and Nano Banana images - go through Vertex AI
+// instead. Google's Vertex API keys only cover Gemini models, so Imagen and Veo keep using the AI Studio key.
 import { key, fetchJson as rawFetchJson, fetchBuffer, sleep } from "../lib/util.js";
+import { getConfig } from "../lib/store.js";
 
 // Google's key errors are terse; add what to do about the common ones.
 const KEY_HELP = {
@@ -8,18 +11,35 @@ const KEY_HELP = {
   SERVICE_DISABLED: "The Gemini API is turned off in this key's Google Cloud project. Enable \"Generative Language API\" for the project, or make a new key at aistudio.google.com/apikey.",
   API_KEY_INVALID: "Google says this key is not valid. Copy it again from aistudio.google.com/apikey (it starts with AIza) and paste it without spaces.",
 };
+const VERTEX_HELP = {
+  ACCESS_DENIED: "Vertex AI refused this key. Check that it is a Vertex AI API key (Google Cloud console → Vertex AI → API keys, or express mode) and that the Vertex AI API is turned on for its project.",
+  API_KEY_SERVICE_BLOCKED: "This key is restricted to other Google APIs. In Google Cloud console → Credentials, edit the key and allow \"Vertex AI API\".",
+  SERVICE_DISABLED: "The Vertex AI API is turned off in this key's Google Cloud project. Enable \"Vertex AI API\" for the project and try again in a minute.",
+  API_KEY_INVALID: "Google says this Vertex key is not valid. Copy it again and paste it without spaces.",
+};
 async function fetchJson(url, opts, label) {
   try {
     return await rawFetchJson(url, opts, label);
   } catch (e) {
     const reason = (e.body?.error?.details || []).find((d) => d.reason)?.reason;
-    if (KEY_HELP[reason]) e.message = `${label} failed (${e.status} ${reason}): ${KEY_HELP[reason]}`;
+    const help = label.includes("Vertex") ? VERTEX_HELP : KEY_HELP;
+    if (help[reason]) e.message = `${label} failed (${e.status} ${reason}): ${help[reason]}`;
+    else if (label.includes("Vertex") && e.status === 404) e.message = `${label} failed (404): this model isn't available on Vertex AI with an API key. Pick another Gemini model, or remove the Vertex key to use the AI Studio key for it.`;
     throw e;
   }
 }
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
+// Vertex AI express mode: global endpoint, no project in the path. ROBIN_VERTEX_URL is for tests only.
+const VERTEX = process.env.ROBIN_VERTEX_URL || "https://aiplatform.googleapis.com/v1/publishers/google";
+const keyOf = (name) => getConfig().keys?.[name] || "";
 const headers = () => ({ "content-type": "application/json", "x-goog-api-key": key("google") });
+// Where a call to this model goes: Vertex (Gemini models, when a Vertex key is set) or the Gemini API.
+function target(model, label) {
+  if (model.startsWith("gemini") && keyOf("vertex")) return { base: VERTEX, hdrs: { "content-type": "application/json", "x-goog-api-key": keyOf("vertex") }, label: `${label} (Vertex AI)` };
+  if (!keyOf("google") && keyOf("vertex")) throw new Error(`${label}: ${model} can't run on a Vertex AI API key (those only cover Gemini models). Add a Google AI Studio key in Settings → Connections for Imagen and Veo.`);
+  return { base: BASE, hdrs: headers(), label };
+}
 
 function parts(prompt, media = [], youtube) {
   const p = [];
@@ -37,7 +57,8 @@ export async function text({ model = "gemini-2.5-flash", system, prompt, media =
     ...(system ? { system_instruction: { parts: [{ text: system }] } } : {}),
     ...(json ? { generationConfig: { responseMimeType: "application/json" } } : {}),
   };
-  const res = await fetchJson(`${BASE}/models/${model}:generateContent`, { method: "POST", headers: headers(), body: JSON.stringify(body) }, "Gemini");
+  const t = target(model, "Gemini");
+  const res = await fetchJson(`${t.base}/models/${model}:generateContent`, { method: "POST", headers: t.hdrs, body: JSON.stringify(body) }, t.label);
   const cand = res.candidates?.[0];
   if (!cand) throw new Error(`Gemini returned no answer${res.promptFeedback?.blockReason ? ` (blocked: ${res.promptFeedback.blockReason})` : ""}.`);
   return (cand.content?.parts || []).map((p) => p.text || "").join("").trim();
@@ -45,6 +66,7 @@ export async function text({ model = "gemini-2.5-flash", system, prompt, media =
 
 export async function image({ model, prompt, aspect = "9:16", refs = [], n = 1 }) {
   if (model.startsWith("imagen")) {
+    target(model, "Imagen"); // clear message when only a Vertex key is set
     const res = await fetchJson(
       `${BASE}/models/${model}:predict`,
       {
@@ -69,7 +91,8 @@ export async function image({ model, prompt, aspect = "9:16", refs = [], n = 1 }
       contents: [{ role: "user", parts: parts(prompt, refs) }],
       generationConfig: { responseModalities: ["IMAGE", "TEXT"], imageConfig: { aspectRatio: aspect } },
     };
-    const res = await fetchJson(`${BASE}/models/${model}:generateContent`, { method: "POST", headers: headers(), body: JSON.stringify(body) }, "Nano Banana");
+    const t = target(model, "Nano Banana");
+    const res = await fetchJson(`${t.base}/models/${model}:generateContent`, { method: "POST", headers: t.hdrs, body: JSON.stringify(body) }, t.label);
     const ps = res.candidates?.[0]?.content?.parts || [];
     const img = ps.find((p) => p.inlineData || p.inline_data);
     if (!img) {
@@ -83,6 +106,7 @@ export async function image({ model, prompt, aspect = "9:16", refs = [], n = 1 }
 }
 
 export async function video({ model, prompt, aspect = "9:16", image, lastFrame, negative, onProgress = () => {} }) {
+  target(model, "Veo"); // clear message when only a Vertex key is set
   const instance = { prompt };
   if (image) instance.image = { bytesBase64Encoded: image.base64, mimeType: image.mime };
   if (lastFrame) instance.lastFrame = { bytesBase64Encoded: lastFrame.base64, mimeType: lastFrame.mime };
@@ -120,4 +144,12 @@ export async function video({ model, prompt, aspect = "9:16", image, lastFrame, 
 export async function test() {
   const res = await fetchJson(`${BASE}/models?pageSize=5`, { headers: headers() }, "Google");
   return `OK - ${res.models?.length ?? 0}+ models visible`;
+}
+
+// Settings → Test for the Vertex key: a tiny Gemini call (a fraction of a cent).
+export async function testVertex() {
+  if (!keyOf("vertex")) throw new Error("No Vertex AI key set.");
+  const body = { contents: [{ role: "user", parts: [{ text: "Reply with: OK" }] }], generationConfig: { maxOutputTokens: 8 } };
+  const res = await fetchJson(`${VERTEX}/models/gemini-2.5-flash-lite:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": keyOf("vertex") }, body: JSON.stringify(body) }, "Vertex AI");
+  return res.candidates ? "OK - Vertex AI answered" : "Vertex AI answered, but with no text";
 }

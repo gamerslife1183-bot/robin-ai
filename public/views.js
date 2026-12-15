@@ -656,6 +656,7 @@ export function brands(root) {
 const PROVIDERS = [
   { id: "anthropic", name: "Anthropic - Claude", logo: "A", color: "#d97757", url: "https://console.anthropic.com/settings/keys", what: "Robin's brain: agent, scripts, hooks, remakes, prompt enhance." },
   { id: "google", name: "Google AI Studio - Gemini", logo: "G", color: "#4285f4", url: "https://aistudio.google.com/apikey", what: "Nano Banana + Imagen images, Veo 3 videos with voice, video analysis." },
+  { id: "vertex", name: "Google Vertex AI", logo: "V", color: "#34a853", url: "https://console.cloud.google.com/vertex-ai", what: "Optional: Gemini text and Nano Banana images bill to your Google Cloud account (and its free credits) instead. Vertex API keys don't cover Imagen or Veo - those still use the AI Studio key." },
   { id: "openai", name: "OpenAI", logo: "O", color: "#10a37f", url: "https://platform.openai.com/api-keys", what: "GPT Image, Sora 2 videos with audio, TTS voices, GPT text." },
   { id: "fal", name: "fal.ai", logo: "f", color: "#7c5cff", url: "https://fal.ai/dashboard/keys", what: "Kling, Seedance, Wan, Hailuo, FLUX, Seedream, lip-sync + avatars." },
   { id: "replicate", name: "Replicate", logo: "R", color: "#ea2804", url: "https://replicate.com/account/api-tokens", what: "Thousands of open models - type any owner/name as a custom model." },
