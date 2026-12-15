@@ -5,12 +5,18 @@ import { fetchJson, fetchBuffer, sleep, ASPECTS } from "../lib/util.js";
 const cfg = () => getConfig().local;
 const trim = (u) => (u || "").replace(/\/+$/, "");
 
+const HOW_TO_START = {
+  Automatic1111: "Install and start Automatic1111 or Forge with the --api flag, or pick the ComfyUI (local) model if you use ComfyUI.",
+  ComfyUI: "Start ComfyUI (in its folder: venv\\Scripts\\python main.py), then try again.",
+  Ollama: "Install Ollama from ollama.com and run it, then try again.",
+};
+
 // Turn "fetch failed" into a helpful message when a local app isn't running.
 async function reach(name, url, fn) {
   try {
     return await fn();
   } catch (e) {
-    if (e instanceof TypeError || /fetch failed|ECONNREFUSED/i.test(e.message)) throw new Error(`Can't reach ${name} at ${url}. Is it running?${name === "Automatic1111" ? " (start it with --api)" : ""}`);
+    if (e instanceof TypeError || /fetch failed|ECONNREFUSED/i.test(e.message)) throw new Error(`${name} isn't running on this PC (looked at ${url}). ${HOW_TO_START[name] || "Start it, then try again."}`);
     throw e;
   }
 }
@@ -71,17 +77,53 @@ function fill(node, vars) {
   return node;
 }
 
+// Z-Image Turbo (Tongyi): fast, photoreal, 8-9 steps. Needs the diffusion model, the Qwen3-4B text encoder and the Flux "ae" VAE.
+export const ZIMAGE_WORKFLOW = (unet, clip, vae) => ({
+  "1": { class_type: "UNETLoader", inputs: { unet_name: unet, weight_dtype: "default" } },
+  "2": { class_type: "CLIPLoader", inputs: { clip_name: clip, type: "lumina2" } },
+  "3": { class_type: "VAELoader", inputs: { vae_name: vae } },
+  "4": { class_type: "ModelSamplingAuraFlow", inputs: { model: ["1", 0], shift: 3 } },
+  "5": { class_type: "CLIPTextEncode", inputs: { text: "{{prompt}}", clip: ["2", 0] } },
+  "6": { class_type: "ConditioningZeroOut", inputs: { conditioning: ["5", 0] } },
+  "7": { class_type: "EmptySD3LatentImage", inputs: { width: "{{width}}", height: "{{height}}", batch_size: 1 } },
+  "8": { class_type: "KSampler", inputs: { seed: "{{seed}}", steps: 9, cfg: 1, sampler_name: "res_multistep", scheduler: "simple", denoise: 1, model: ["4", 0], positive: ["5", 0], negative: ["6", 0], latent_image: ["7", 0] } },
+  "9": { class_type: "VAEDecode", inputs: { samples: ["8", 0], vae: ["3", 0] } },
+  "10": { class_type: "SaveImage", inputs: { filename_prefix: "robin", images: ["9", 0] } },
+});
+
+// Pick a workflow that matches the models this ComfyUI actually has.
+async function autoWorkflow(base) {
+  const list = (folder) => fetchJson(`${base}/models/${folder}`, {}, "ComfyUI").catch((e) => (e instanceof TypeError || /fetch failed|ECONNREFUSED/i.test(e.message) ? Promise.reject(e) : []));
+  const [diff, unet, ckpts, te, vae] = await reach("ComfyUI", base, () => Promise.all(["diffusion_models", "unet", "checkpoints", "text_encoders", "vae"].map(list)));
+  const find = (arr, re) => (arr || []).find((f) => re.test(f));
+  const z = find(diff, /z[-_ ]?image/i) || find(unet, /z[-_ ]?image.*\.safetensors$/i);
+  const qwen = find(te, /qwen[-_ ]?3[-_ ]?4b/i);
+  const ae = find(vae, /(^|[\\/])ae\.safetensors$/i) || find(vae, /flux.*ae|ae[-_]?flux/i);
+  if (z && qwen && ae) return { wf: ZIMAGE_WORKFLOW(z, qwen, ae), label: "Z-Image Turbo" };
+  if (ckpts?.length) {
+    const ckpt = find(ckpts, /xl/i) || ckpts[0];
+    const wf = structuredClone(DEFAULT_COMFY_WORKFLOW);
+    wf["4"].inputs.ckpt_name = ckpt;
+    return { wf, label: ckpt };
+  }
+  throw new Error("ComfyUI is running but has no image model Robin can use. Add Z-Image Turbo (diffusion model + qwen_3_4b text encoder + ae VAE) or any SDXL checkpoint in ComfyUI/models/checkpoints, or paste your own workflow in Settings → Local.");
+}
+
 export async function comfy({ prompt, aspect = "9:16", negative = "blurry, lowres, watermark, text", onProgress = () => {} }) {
   const base = trim(cfg().comfyUrl);
   const { w, h } = ASPECTS[aspect] || ASPECTS["9:16"];
-  let wf = DEFAULT_COMFY_WORKFLOW;
+  let wf;
+  let label = "your workflow";
   if (cfg().comfyWorkflow?.trim()) {
     try {
       wf = JSON.parse(cfg().comfyWorkflow);
     } catch {
       throw new Error("ComfyUI workflow in Settings is not valid JSON.");
     }
+  } else {
+    ({ wf, label } = await autoWorkflow(base));
   }
+  onProgress(3, `ComfyUI · ${label}`);
   const graph = fill(wf, { prompt, negative, width: Math.round(w / 64) * 64, height: Math.round(h / 64) * 64, seed: Math.floor(Math.random() * 1e15) });
   const { prompt_id } = await reach("ComfyUI", base, () => fetchJson(`${base}/prompt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: graph }) }, "ComfyUI"));
   const started = Date.now();
@@ -89,7 +131,10 @@ export async function comfy({ prompt, aspect = "9:16", negative = "blurry, lowre
     await sleep(2000);
     const hist = await fetchJson(`${base}/history/${prompt_id}`, {}, "ComfyUI history");
     const entry = hist[prompt_id];
-    if (entry?.status?.status_str === "error") throw new Error("ComfyUI workflow failed - check the ComfyUI console.");
+    if (entry?.status?.status_str === "error") {
+      const msg = (entry.status.messages || []).find((m) => m[0] === "execution_error")?.[1]?.exception_message;
+      throw new Error(`ComfyUI couldn't finish (${label})${msg ? `: ${String(msg).trim().slice(0, 200)}` : " - check the ComfyUI window."}`);
+    }
     if (entry?.outputs && Object.keys(entry.outputs).length) {
       const files = [];
       for (const out of Object.values(entry.outputs)) for (const f of [...(out.images || []), ...(out.gifs || []), ...(out.videos || [])]) files.push(f);
