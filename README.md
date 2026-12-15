@@ -1,4 +1,6 @@
-# 🐦 Robin.ai: UGC creative studio
+<p align="center"><img src="brand/robin-mark-no-background.svg" width="110" alt="Robin.ai logo"></p>
+
+# Robin.ai: UGC creative studio
 
 Robin.ai runs on your own PC. It brings several AI providers into one studio for making UGC ad images and videos:
 
