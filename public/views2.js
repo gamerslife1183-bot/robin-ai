@@ -1,5 +1,5 @@
 // Robin.ai - research suite, scene builder, switch actor, dubbing, sound, enhance, timeline editor, memory, usage, Claude connector.
-import { S, api, h, toast, busy, handoff, go, track, pickMedia, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon } from "./core.js";
+import { S, BASE, api, h, toast, busy, handoff, go, track, pickMedia, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon } from "./core.js";
 import { page, resultsPanel } from "./views.js";
 
 const post = (url, body) => api(url, { body });
@@ -476,7 +476,7 @@ export async function usage(root) {
 // ---------------------------------------------------------------- Claude connector
 export function connect(root) {
   const rm = S.remote || {};
-  const url = `${rm.url || location.origin}/mcp`;
+  const url = `${rm.url || BASE || location.origin}/mcp`;
   const tok = rm.mcpToken;
   const cli = tok ? `claude mcp add --transport http robin ${url} --header "Authorization: Bearer ${tok}"` : `claude mcp add --transport http robin ${url}`;
   const desktop = JSON.stringify({ mcpServers: { robin: { command: "npx", args: tok ? ["-y", "mcp-remote", url, "--header", `Authorization: Bearer ${tok}`] : ["-y", "mcp-remote", url] } } }, null, 2);
@@ -484,7 +484,7 @@ export function connect(root) {
   const tools = h("div.chips");
   const test = async (e) => {
     await busy(e.currentTarget, async () => {
-      const r = await fetch("/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }).then((x) => x.json());
+      const r = await fetch(`${BASE}/mcp`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }).then((x) => x.json());
       status.className = "badge ok";
       status.textContent = `working · ${r.result.tools.length} tools`;
       tools.replaceChildren(...r.result.tools.map((t) => h("span.chip", { title: t.description }, t.name)));

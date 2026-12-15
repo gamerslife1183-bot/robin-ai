@@ -12,6 +12,17 @@ Robin.ai runs on your own PC. It brings several AI providers into one studio for
 | **ElevenLabs** | Premium voices for lip-sync talking actors |
 | **Local** | Ollama (text), Automatic1111/Forge and ComfyUI (images, or video workflows). These are free and run on your own computer. |
 
+## Use it online
+
+**Open Robin: https://gamerslife1183-bot.github.io/robin-ai/**
+
+The online page is only the interface. When you generate something, the page sends the request to **Robin running on your own computer** (`http://localhost:4477`). Your computer calls the AI providers with your keys and saves the result in your own `data` folder. If Robin isn't running, the page shows the install command and connects by itself once you start it.
+
+- If your browser asks to let the site **access devices on your local network**, choose **Allow**. That is how the page reaches Robin on your PC.
+- Chrome, Edge and Firefox work. Safari may block it; use http://localhost:4477 there.
+- Robin on your PC only accepts this one website (plus `localhost`). To turn the online page off, start Robin with `ROBIN_ALLOWED_ORIGINS=` (empty). A fork can set its own address there.
+- Robin listening on another port? Open `https://gamerslife1183-bot.github.io/robin-ai/?robin=http://localhost:5000`.
+
 ## Install (one command)
 
 Robin installs and runs **on your own computer**. Everything you make is generated from your PC with **your own API keys** and saved in a `data` folder on your PC. There is no Robin server in the middle, no account and no tracking. Robin only listens on `localhost`, so other devices can't use it.

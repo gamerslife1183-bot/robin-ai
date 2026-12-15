@@ -1,0 +1,39 @@
+# Publishes the online interface (public/) to GitHub Pages.
+# The page only shows Robin; every generation runs through Robin on the visitor's own PC.
+name: Publish online interface
+on:
+  push:
+    branches: [main]
+    paths: ["public/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the site
+        run: |
+          mkdir _site
+          cp -r public/. _site/
+          sed -i 's#<head>#<head>\n  <meta name="robin-hosted" content="1" />#' _site/index.html
+          grep -q robin-hosted _site/index.html
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

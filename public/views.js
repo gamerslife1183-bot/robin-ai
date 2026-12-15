@@ -1,6 +1,6 @@
 import { VIDEO_FORMATS } from "./formats.js";
 import {
-  S, api, h, md, tagify, toast, busy, handoff, go, track, openModal, uploadFile, pickMedia, mediaEl, mediaSlot, multiSlots,
+  S, api, mediaUrl, h, md, tagify, toast, busy, handoff, go, track, openModal, uploadFile, pickMedia, mediaEl, mediaSlot, multiSlots,
   modelSelect, keyOk, chipGroup, aspectChips, field, ACTIONS, mediaCard, jobInto, copyBtn, refreshState, esc, icon,
 } from "./core.js";
 
@@ -110,7 +110,7 @@ export function agent(root) {
   const avatar = () => h("div.av", h("img", { src: "/logo.svg", width: 30, height: 30 }));
 
   const renderMsg = (d) => {
-    if (d.role === "user") return h("div.msg.user", d.text, d.media?.length ? h("div.msg-media", d.media.map((id) => h("img", { src: `/media/${id}`, onerror: (e) => e.target.remove() }))) : null);
+    if (d.role === "user") return h("div.msg.user", d.text, d.media?.length ? h("div.msg-media", d.media.map((id) => h("img", { src: mediaUrl(`/media/${id}`), onerror: (e) => e.target.remove() }))) : null);
     const body = h("div.body", { html: md(d.text) });
     if (d.tools?.length) body.prepend(h("div.tools", d.tools.map((t) => h("span.badge", { class: t.ok ? "accent" : "bad", title: JSON.stringify(t.input).slice(0, 400) }, `⚙ ${t.tool}`))));
     if (d.jobs?.length) {

@@ -13,7 +13,7 @@ import * as R from "./lib/research.js";
 import * as Y from "./lib/extras2.js";
 import { startJob } from "./lib/engine.js";
 import { DEFAULT_COMFY_WORKFLOW } from "./providers/local.js";
-import { AUTH_ON, PUBLIC_URL, MCP_TOKEN, LOGIN_PAGE, loggedIn, login, logoutCookie, tokenOk, originOk } from "./lib/auth.js";
+import { AUTH_ON, PUBLIC_URL, MCP_TOKEN, LOGIN_PAGE, loggedIn, login, logoutCookie, tokenOk, originOk, cors, HOSTED_ORIGINS } from "./lib/auth.js";
 
 const PORT = Number(process.env.PORT) || 4477;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -383,6 +383,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const p = decodeURIComponent(url.pathname);
   try {
+    if (cors(req, res)) return;
     // ---- sign-in (only active when ROBIN_PASSWORD is set) ----
     if (p === "/login") {
       if (!AUTH_ON || loggedIn(req)) return redirect(res, "/");
@@ -405,7 +406,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith("/media/") && !authed && !tokenOk(req, url)) return send(res, 401, { error: "Sign in first" });
     if (p.startsWith("/api/")) {
       if (!authed) return send(res, 401, { error: "Sign in first", login: true });
-      if (req.method !== "GET" && !originOk(req)) return send(res, 403, { error: "forbidden origin" });
+      if (!originOk(req)) return send(res, 403, { error: "forbidden origin" });
     } else if (!p.startsWith("/media/") && !authed) return redirect(res, "/login");
     if (p.startsWith("/api/")) {
       const r = routes.find((x) => x.method === req.method && x.re.test(p));
@@ -438,5 +439,6 @@ server.requestTimeout = 0;
 server.headersTimeout = 0;
 server.listen(PORT, HOST, () => {
   console.log(`\n  🐦 Robin.ai is running →  ${PUBLIC_URL || `http://localhost:${PORT}`}${AUTH_ON ? "  (password protected)" : ""}\n`);
+  if (HOSTED_ORIGINS.length) console.log(`  Online interface allowed: ${HOSTED_ORIGINS.join(", ")} (generation still runs here)\n`);
   if (!Object.values(getConfig().keys).some(Boolean)) console.log("  First run: open Settings in the app and paste your API keys.\n");
 });

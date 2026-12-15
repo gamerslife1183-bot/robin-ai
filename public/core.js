@@ -1,14 +1,32 @@
 // Shared helpers + UI components for Robin.ai
 export const S = { models: {}, config: {}, brands: [], actors: [], flows: [], flowTemplates: [], pihScenes: {}, ffmpeg: false };
 
+// Opened from GitHub Pages: the page lives online, but every request goes to Robin on THIS computer.
+// Opened from Robin itself (http://localhost:4477): BASE is empty and everything stays same-origin.
+export const HOSTED = !!document.querySelector('meta[name="robin-hosted"]');
+const pickBase = () => {
+  const q = new URLSearchParams(location.search).get("robin");
+  if (q && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(q)) localStorage.setItem("robinUrl", q);
+  return localStorage.getItem("robinUrl") || "http://localhost:4477";
+};
+export const BASE = HOSTED ? pickBase() : "";
+export const mediaUrl = (u) => (BASE && typeof u === "string" && u.startsWith("/media/") ? BASE + u : u);
+const fixMedia = (v) => {
+  if (!BASE || v == null) return v;
+  if (typeof v === "string") return mediaUrl(v);
+  if (Array.isArray(v)) return v.map(fixMedia);
+  if (typeof v === "object") for (const k of Object.keys(v)) v[k] = fixMedia(v[k]);
+  return v;
+};
+
 export async function api(path, { method, body } = {}) {
-  const res = await fetch(path, {
+  const res = await fetch(BASE + path, {
     method: method || (body ? "POST" : "GET"),
     headers: body ? { "content-type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && data.login) {
+  const data = fixMedia(await res.json().catch(() => ({})));
+  if (res.status === 401 && data.login && !HOSTED) {
     location.href = "/login";
     throw new Error("Signed out");
   }
