@@ -303,7 +303,7 @@ function drawTeam(box, v, me, redraw) {
 
 function drawSettings(box, v, me, redraw) {
   const st = v.settings;
-  const join = h("select", h("option", { value: "invite", selected: st.join === "invite" }, "Only people I invite"), h("option", { value: "domain", selected: st.join === "domain" }, "Anyone with an email at my domain"), h("option", { value: "open", selected: st.join === "open" }, "Anyone who can open Robin"));
+  const join = h("select", h("option", { value: "invite", selected: st.join === "invite" }, "Only people I invite"), h("option", { value: "domain", selected: st.join === "domain" }, "Anyone with an email at my domain"), h("option", { value: "google", selected: st.join === "google" }, "Anyone who signs in with Google"), h("option", { value: "open", selected: st.join === "open" }, "Anyone who can open Robin"));
   const domain = h("input", { type: "text", value: st.domain || "", placeholder: "yourcompany.com" });
   const domainField = field("Email domain", domain);
   const sync = () => (domainField.style.display = join.value === "domain" ? "" : "none");
