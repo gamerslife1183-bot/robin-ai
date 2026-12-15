@@ -137,6 +137,7 @@ export function signIn(st) {
         mode === "signup" ? h("div.auth-switch", "Already have an account? ", h("a", { href: "#", onclick: (e) => (e.preventDefault(), (mode = "signin"), render()) }, "Sign in")) : null,
         mode === "signin" ? h("div.auth-foot", "Forgot your password? Ask the owner to reset it in Account & team.") : null,
         HOSTED ? h("div.auth-foot", `Signing in to the Robin app on this computer (${BASE}).`) : null,
+        h("div.auth-foot.auth-legal", h("a", { href: "privacy.html", target: "_blank", rel: "noopener" }, "Privacy"), " · ", h("a", { href: "terms.html", target: "_blank", rel: "noopener" }, "Terms")),
       );
       (creating ? name : email).focus();
     };
