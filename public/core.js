@@ -463,6 +463,7 @@ export function lightbox(m) {
     "div.stack",
     h("div.row", h("span.badge", m.kind), h("span.badge", m.source), m.model && h("span.badge.accent", m.model)),
     m.prompt && h("div", h("div.label", "Prompt"), h("div.prompt-box", m.prompt)),
+    m.meta?.sentPrompt && m.meta.sentPrompt !== m.prompt && h("div", h("div.label", { title: "Local models follow words literally, so Robin turned your prompt into a clear description first" }, "Sent to the local model"), h("div.prompt-box.small", m.meta.sentPrompt)),
     h("div.small.muted", new Date(m.createdAt).toLocaleString()),
     h(
       "div.stack",

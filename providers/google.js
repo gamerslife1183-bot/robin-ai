@@ -150,6 +150,15 @@ export async function test() {
 export async function testVertex() {
   if (!keyOf("vertex")) throw new Error("No Vertex AI key set.");
   const body = { contents: [{ role: "user", parts: [{ text: "Reply with: OK" }] }], generationConfig: { maxOutputTokens: 8 } };
-  const res = await fetchJson(`${VERTEX}/models/gemini-2.5-flash-lite:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": keyOf("vertex") }, body: JSON.stringify(body) }, "Vertex AI");
-  return res.candidates ? "OK - Vertex AI answered" : "Vertex AI answered, but with no text";
+  let last;
+  for (const model of ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]) {
+    try {
+      const res = await fetchJson(`${VERTEX}/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": keyOf("vertex") }, body: JSON.stringify(body) }, "Vertex AI");
+      return res.candidates ? `OK - Vertex AI answered (${model})` : "Vertex AI answered, but with no text";
+    } catch (e) {
+      last = e;
+      if (e.status !== 404) throw e; // only a missing model is worth trying the next one
+    }
+  }
+  throw last;
 }
