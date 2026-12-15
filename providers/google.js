@@ -1,5 +1,22 @@
 // Google Gemini API: Gemini (text + vision + video understanding), Nano Banana / Imagen (images), Veo (video).
-import { key, fetchJson, fetchBuffer, sleep } from "../lib/util.js";
+import { key, fetchJson as rawFetchJson, fetchBuffer, sleep } from "../lib/util.js";
+
+// Google's key errors are terse; add what to do about the common ones.
+const KEY_HELP = {
+  ACCESS_DENIED: "Google refused this key for the Gemini API. Usually: (1) the key was made with a work/school Google account whose admin has turned off the Gemini API / Google AI Studio - make a key with a personal Gmail account at aistudio.google.com/apikey, or ask the admin to allow it; or (2) the key was made in Google Cloud Console with API restrictions - edit the key and allow \"Generative Language API\" (or remove the restriction).",
+  API_KEY_SERVICE_BLOCKED: "This key is restricted to other Google APIs. In Google Cloud Console → Credentials, edit the key and allow \"Generative Language API\", or make a new key at aistudio.google.com/apikey.",
+  SERVICE_DISABLED: "The Gemini API is turned off in this key's Google Cloud project. Enable \"Generative Language API\" for the project, or make a new key at aistudio.google.com/apikey.",
+  API_KEY_INVALID: "Google says this key is not valid. Copy it again from aistudio.google.com/apikey (it starts with AIza) and paste it without spaces.",
+};
+async function fetchJson(url, opts, label) {
+  try {
+    return await rawFetchJson(url, opts, label);
+  } catch (e) {
+    const reason = (e.body?.error?.details || []).find((d) => d.reason)?.reason;
+    if (KEY_HELP[reason]) e.message = `${label} failed (${e.status} ${reason}): ${KEY_HELP[reason]}`;
+    throw e;
+  }
+}
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
 const headers = () => ({ "content-type": "application/json", "x-goog-api-key": key("google") });
