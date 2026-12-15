@@ -1,5 +1,5 @@
 // Robin.ai - formats, carousels, video tools, actor blasts, ad finder, canvas flows.
-import { S, api, h, toast, busy, handoff, go, track, pickMedia, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon, lightbox } from "./core.js";
+import { S, api, h, toast, busy, handoff, go, track, pickMedia, uploadFile, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon, lightbox } from "./core.js";
 import { page, resultsPanel } from "./views.js";
 import { renderReport } from "./views2.js";
 import { VIDEO_FORMATS, CAROUSEL_FORMATS } from "./formats.js";
@@ -217,7 +217,7 @@ export async function canvas(root) {
     };
     if (n.type === "media") {
       const m = d.mediaId && byId(d.mediaId);
-      parts.push(h("div.slot", { style: { minHeight: "90px" }, onclick: async () => { const p = await pickMedia({ kind: "any" }); if (p) { d.mediaId = p.id; mediaCache.unshift(p); draw(); } } }, m ? mediaEl(m) : "Click to add a file"));
+      parts.push(h("div.slot", { style: { minHeight: "90px" }, onclick: async () => { const p = await pickMedia({ kind: "any" }); if (p) { d.mediaId = p.id; mediaCache.unshift(p); draw(); } } }, m ? mediaEl(m) : "Click to add a file, or paste an image (Ctrl+V)"));
     } else if (n.type === "prompt") parts.push(ta("prompt", "Text that feeds the next nodes", 4));
     else if (n.type === "text") parts.push(ta("prompt", "What should Claude write? (connected text and images are included)", 3));
     else if (n.type === "lipsync") parts.push(h("div.small.muted", "Connect an actor image and a Voice node."));
@@ -303,10 +303,74 @@ export async function canvas(root) {
         return el;
       }),
     );
-    if (!flow.nodes.length) layer.append(h("div.canvas-empty", h("div", { style: { fontFamily: "var(--serif)", fontSize: "26px" } }, "Start a flow"), h("div.small.muted", "Describe it above and let Robin build it, or add nodes from the toolbar. Drag from a node's right dot to another node's left dot to connect them.")));
+    if (!flow.nodes.length) layer.append(h("div.canvas-empty", h("div", { style: { fontFamily: "var(--serif)", fontSize: "26px" } }, "Start a flow"), h("div.small.muted", "Describe it above and let Robin build it, or add nodes from the toolbar. Paste an image (Ctrl+V) or drop files here to add them. Drag from a node's right dot to another node's left dot to connect them.")));
     requestAnimationFrame(drawWires);
   };
   board.addEventListener("pointerup", () => { if (connecting) { connecting = null; board.classList.remove("linking"); } });
+
+  // ---- paste / drop images onto the canvas ----
+  let pointer = null; // last mouse position over the board, in canvas coordinates
+  board.addEventListener("pointermove", (e) => {
+    const r = layer.getBoundingClientRect();
+    pointer = { x: e.clientX - r.left, y: e.clientY - r.top, target: e.target };
+  });
+  board.addEventListener("pointerleave", () => (pointer = null));
+  const addFiles = async (files) => {
+    files = files.filter((f) => /^(image|video|audio)\//.test(f.type));
+    if (!files.length) return false;
+    // an empty Media node under the mouse gets the first file
+    const hoverId = pointer?.target?.closest?.(".node")?.dataset.id;
+    let target = flow.nodes.find((n) => n.id === hoverId && n.type === "media" && !n.data?.mediaId);
+    toast(files.length > 1 ? `Adding ${files.length} files…` : "Adding image…");
+    let i = 0;
+    for (const file of files) {
+      const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/g, "");
+      const named = file.name && file.name !== "image.png" ? file : new File([file], `pasted-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${ext}`, { type: file.type });
+      let m;
+      try {
+        m = await uploadFile(named);
+      } catch (e) {
+        toast(e.message || "Upload failed", "bad");
+        continue;
+      }
+      mediaCache.unshift(m);
+      if (target) {
+        (target.data ||= {}).mediaId = m.id;
+        target = null;
+      } else {
+        const base = pointer ? { x: Math.max(0, Math.round(pointer.x - NODE_W / 2)), y: Math.max(0, Math.round(pointer.y - 30)) } : { x: 40 + (flow.nodes.length % 4) * 290, y: 40 + Math.floor(flow.nodes.length / 4) * 240 };
+        flow.nodes.push({ id: `n${Date.now().toString(36)}${i}`, type: "media", x: base.x + i * 30, y: base.y + i * 30, data: { mediaId: m.id } });
+      }
+      i++;
+    }
+    draw();
+    if (i) toast(i > 1 ? `Added ${i} files` : "Image added", "ok");
+    return true;
+  };
+  const onPaste = (e) => {
+    if (!board.isConnected) return document.removeEventListener("paste", onPaste); // left the page
+    const files = [...(e.clipboardData?.files || [])];
+    if (!files.some((f) => f.type.startsWith("image/"))) return;
+    // typing in a box: let a normal text paste through
+    const el = document.activeElement;
+    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && e.clipboardData.types.includes("text/plain")) return;
+    e.preventDefault();
+    addFiles(files);
+  };
+  document.addEventListener("paste", onPaste);
+  board.addEventListener("dragover", (e) => {
+    if ([...(e.dataTransfer?.types || [])].includes("Files")) (e.preventDefault(), board.classList.add("dropping"));
+  });
+  board.addEventListener("dragleave", (e) => { if (!board.contains(e.relatedTarget)) board.classList.remove("dropping"); });
+  board.addEventListener("drop", (e) => {
+    board.classList.remove("dropping");
+    const files = [...(e.dataTransfer?.files || [])];
+    if (!files.length) return;
+    e.preventDefault();
+    const r = layer.getBoundingClientRect();
+    pointer = { x: e.clientX - r.left, y: e.clientY - r.top, target: e.target };
+    addFiles(files);
+  });
 
   const addNode = (type) => {
     const i = flow.nodes.length;

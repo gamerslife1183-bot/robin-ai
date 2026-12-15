@@ -401,3 +401,4 @@ a.acct-link { text-decoration: none; color: inherit; align-items: center; }
 a.acct-link:hover { box-shadow: inset 0 0 0 1px var(--line2); }
 .auth-legal a { color: inherit; text-decoration: none; }
 .auth-legal a:hover { color: #e4e4e7; text-decoration: underline; }
+.canvas-board.dropping { box-shadow: inset 0 0 0 2px #FE6D2C; }

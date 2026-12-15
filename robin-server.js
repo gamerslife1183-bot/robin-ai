@@ -442,7 +442,7 @@ server.listen(PORT, HOST, () => {
   if (!Object.values(getConfig().keys).some(Boolean)) console.log("  First run: open Settings in the app and paste your API keys.\n");
   const c = cloudStatus();
   if (c.enabled) console.log(`  Firebase backup: on (project ${c.project})${c.restored.length ? `, restored ${c.restored.join(", ")}` : ""}${c.lastError ? ` - problem: ${c.lastError}` : ""}\n`);
-  else console.log(`  Firebase backup: off (no key file in ${c.keyDir})\n`);
+  else console.log(process.env.ROBIN_FIREBASE === "off" ? "  Firebase backup: off (ROBIN_FIREBASE=off)\n" : `  Firebase backup: off (no key file in ${c.keyDir})\n`);
 });
 
 // Save the last changes to Firebase before exiting (Ctrl+C or a stop).
