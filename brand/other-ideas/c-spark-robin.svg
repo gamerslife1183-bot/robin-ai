@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bgC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#232327"/><stop offset="1" stop-color="#141416"/></linearGradient>
+    <radialGradient id="brC" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffb07a"/><stop offset=".5" stop-color="#ff6b3d"/><stop offset="1" stop-color="#d42a24"/></radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bgC)"/>
+  <!-- geometric robin from circles: round breast, head, wedge tail -->
+  <path d="M12 46l10-6-3 10z" fill="#5b5b63"/>
+  <circle cx="30" cy="38" r="15" fill="url(#brC)"/>
+  <circle cx="40" cy="21" r="9" fill="#f4f4f5"/>
+  <path d="M48.5 19l7 2.2-7 2.2z" fill="#ffb547"/>
+  <!-- sparkle eye -->
+  <path d="M42 17.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z" fill="#141416"/>
+  <path d="M17 36c3-6 9-9 16-8-6 2-10 6-12 12z" fill="#ffffff" opacity=".9"/>
+</svg>

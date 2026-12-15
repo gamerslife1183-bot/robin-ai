@@ -1,0 +1,16 @@
+{
+  "name": "robin-ai",
+  "version": "1.0.0",
+  "description": "Robin.ai - multi-model AI studio for UGC images and videos (Claude, Google Gemini/Imagen/Veo, OpenAI, fal.ai, Replicate, ElevenLabs, local ComfyUI/A1111/Ollama)",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest"
+  }
+}
