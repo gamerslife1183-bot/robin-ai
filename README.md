@@ -110,3 +110,7 @@ While Robin is running, it serves an MCP endpoint at `http://localhost:4477/mcp`
 ## Run it on a server
 
 See [DEPLOY.md](DEPLOY.md): a free Oracle Cloud VM, HTTPS, password sign-in and a secret token for Claude, set up with one command (`deploy/deploy.ps1`).
+
+## License
+
+[MIT](LICENSE): free to use, change and share. Keep the copyright notice in copies.
