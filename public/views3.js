@@ -1,5 +1,5 @@
 // Robin.ai - formats, carousels, video tools, actor blasts, ad finder, canvas flows.
-import { S, api, h, toast, busy, handoff, go, track, pickMedia, uploadFile, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon, lightbox } from "./core.js";
+import { S, api, h, toast, errLine, busy, handoff, go, track, pickMedia, uploadFile, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon, lightbox } from "./core.js";
 import { page, resultsPanel } from "./views.js";
 import { renderReport } from "./views2.js";
 import { VIDEO_FORMATS, CAROUSEL_FORMATS } from "./formats.js";
@@ -160,7 +160,7 @@ export function adFinder(root) {
     out.replaceChildren(h("div.card", h("div.spin"), h("div.small.muted", "Searching ad libraries and the web…")));
     track(job, (j) => {
       if (j.status === "done") out.replaceChildren(renderReport(j.result)), loadHistory();
-      else if (j.status === "failed") out.replaceChildren(h("div.card", h("div", { style: { color: "var(--bad)" } }, "⚠ " + j.error)));
+      else if (j.status === "failed") out.replaceChildren(h("div.card", errLine(j.error)));
     });
   };
   root.append(
@@ -284,7 +284,7 @@ export async function canvas(root) {
     if (panel) parts.unshift(panel);
     const r = results[n.id];
     if (r) {
-      if (r.status === "failed") parts.push(h("div.small", { style: { color: "var(--bad)" } }, "⚠ " + r.error));
+      if (r.status === "failed") parts.push(errLine(r.error, "div.node-err"));
       if (r.status === "running") parts.push(h("div.small.muted", "Running…"));
       if (r.text) parts.push(h("div.prompt-box.small", { style: { maxHeight: "110px", overflow: "auto" } }, r.text));
       if (r.media?.length) parts.push(h("div.row", { style: { gap: "6px" } }, ...r.media.map((id) => byId(id)).filter(Boolean).map((m) => h("div.canvas-thumb", { onclick: () => lightbox(m) }, mediaEl(m)))));
@@ -491,7 +491,7 @@ export async function canvas(root) {
     const { job } = await post("/api/canvases/run", { nodes: flow.nodes, edges: flow.edges, onlyNodeId });
     status.textContent = "Running…";
     track(job, async (j) => {
-      status.textContent = j.status === "running" ? j.message : j.status === "failed" ? `⚠ ${j.error}` : "Done";
+      status.textContent = j.status === "running" ? j.message : j.status === "failed" ? "⚠ Failed - see the red node" : "Done";
       const nodes = j.result?.nodes;
       if (nodes) {
         const fresh = Object.values(nodes).flatMap((r) => r.media || []).filter((id) => !byId(id));

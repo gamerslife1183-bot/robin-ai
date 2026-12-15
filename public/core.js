@@ -120,10 +120,51 @@ export function md(text = "") {
 
 export const tagify = (s = "") => esc(s).replace(/\[([^\]]+)\]/g, '<span class="tag">[$1]</span>');
 
-export function toast(msg, type = "") {
-  const t = h("div.toast", { class: type }, msg);
-  document.getElementById("toasts").append(t);
-  setTimeout(() => t.remove(), type === "bad" ? 9000 : 4500);
+// Provider errors are long (quota links, metric names...). Turn them into one short sentence that says what to do;
+// the full text stays one click away.
+export function shortError(raw, label = "") {
+  const full = String(raw?.message || raw || "Something went wrong").trim();
+  const m = /^(?:[^:\n]{1,40}:\s*)?([A-Za-z0-9 .()\-]{2,40}?) failed(?: \((\d{3})[^)]*\))?:\s*/.exec(full);
+  const who = (m?.[1] || label || "").trim();
+  const status = m?.[2] || (/\((\d{3})\b/.exec(full) || [])[1] || "";
+  const rest = m ? full.slice(m[0].length) : full;
+  const low = full.toLowerCase();
+  const W = who ? `${who}: ` : "";
+  let s;
+  if (/free.?tier/.test(low) && /limit: ?0\b/.test(low)) s = `${W}not included in the free plan. Turn on billing for this API key, or pick another model.`;
+  else if (status === "429" || /quota|rate.?limit|resource_exhausted|no credits|insufficient.?(credit|balance|funds)/.test(low)) s = `${W}out of quota or credits. Wait a minute, check billing, or pick another model.`;
+  else if (/api.?key not valid|invalid api key|incorrect api key|api_key_invalid|unauthenticated/.test(low) || status === "401") s = `${W}the API key was refused. Check it in Settings → Connections.`;
+  else if (/econnrefused|fetch failed|enotfound|etimedout|couldn't reach|could not reach|failed to fetch/.test(low)) { const app = who || (/reach ([A-Za-z0-9.]+)/i.exec(full) || [])[1]; s = `Couldn't connect${app ? ` to ${app}` : ""}. Check that it's running and you're online.`; }
+  else if (/safety|prohibited|content policy|moderation|blocked by/.test(low)) s = `${W}blocked by the model's safety filter. Try rewording the prompt.`;
+  else {
+    const parts = rest.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+/);
+    let t = "";
+    for (const p of parts) { if (t && (t + " " + p).length > 150) break; t = t ? `${t} ${p}` : p; }
+    if (t.length > 150) t = t.slice(0, 147).trimEnd() + "…";
+    s = W + (t || "Something went wrong");
+  }
+  return { short: s.charAt(0).toUpperCase() + s.slice(1), full };
+}
+// A short error line for cards and nodes; hover shows the full text.
+export const errLine = (raw, sel = "div.err-line") => { const { short, full } = shortError(raw); return h(sel, { title: full }, "⚠ " + short); };
+
+export function toast(msg, type = "", { label } = {}) {
+  const box = document.getElementById("toasts");
+  let text = msg, full = "";
+  if (type === "bad") ({ short: text, full } = shortError(msg, label));
+  if ([...box.children].some((x) => x.dataset.msg === text)) return; // same popup already showing
+  const t = h("div.toast", { class: type, "data-msg": text }, h("span", text));
+  let timer = setTimeout(() => t.remove(), type === "bad" ? 8000 : 4500);
+  if (full && full !== text) {
+    t.append(h("button.toast-more", { onclick: (e) => {
+      e.stopPropagation();
+      clearTimeout(timer);
+      e.currentTarget.replaceWith(h("div.toast-full", full));
+      timer = setTimeout(() => t.remove(), 30000);
+    } }, "Details"));
+  }
+  t.addEventListener("click", (e) => { if (!e.target.closest(".toast-full")) t.remove(); });
+  box.append(t);
 }
 
 export async function busy(btn, fn) {
@@ -189,13 +230,13 @@ async function poll() {
       w.job = j;
       w.listeners.forEach((fn) => fn(j));
       if (was === "running" && j.status === "done") toast(`✅ ${labelOf(j)} ready`, "ok");
-      if (was === "running" && j.status === "failed") toast(`❌ ${labelOf(j)} failed: ${j.error}`, "bad");
+      if (was === "running" && j.status === "failed") toast(j.error, "bad", { label: labelOf(j) });
     }
   } catch {}
   renderTray();
 }
 
-const labelOf = (j) => ({ image: "Image", video: "Video", actor: "Actors", "product-in-hand": "Product shots", edit: "Edit", lookalike: "Lookalike", "talking-actor": "Talking actor", flow: "Flow" })[j.type] || j.type;
+const labelOf = (j) => ({ image: "Image", video: "Video", actor: "Actors", "product-in-hand": "Product shots", edit: "Edit", lookalike: "Lookalike", "talking-actor": "Talking actor", flow: "Flow", canvas: "Flow" })[j.type] || j.type;
 
 function renderTray() {
   const running = [...watched.values()].filter((w) => w.job.status === "running");
@@ -451,7 +492,7 @@ export function jobInto(grid, job, { onDone, count = 1 } = {}) {
       onDone?.(j);
     } else if (j.status === "failed") {
       finished = true;
-      holders[0].el.replaceWith(h("div.mcard.failed", h("div.thumb", "⚠ ", j.error || "Failed"), h("div.meta", job.type)));
+      holders[0].el.replaceWith(h("div.mcard.failed", h("div.thumb", errLine(j.error || "Failed", "span")), h("div.meta", job.type)));
       holders.slice(1).forEach((x) => x.el.remove());
     }
   });

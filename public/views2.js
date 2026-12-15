@@ -1,5 +1,5 @@
 // Robin.ai - research suite, scene builder, switch actor, dubbing, sound, enhance, timeline editor, memory, usage, Claude connector.
-import { S, BASE, authHeaders, api, h, toast, busy, handoff, go, track, pickMedia, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon } from "./core.js";
+import { S, BASE, authHeaders, api, h, toast, errLine, busy, handoff, go, track, pickMedia, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon } from "./core.js";
 import { page, resultsPanel } from "./views.js";
 
 const post = (url, body) => api(url, { body });
@@ -97,7 +97,7 @@ function researchPage(type) {
         msg.textContent = j.message || "";
         bar.style.width = `${j.progress}%`;
         if (j.status === "done") out.replaceChildren(renderReport(j.result)), showHistory();
-        if (j.status === "failed") out.replaceChildren(h("div.card", h("b", { style: { color: "var(--bad)" } }, "⚠ "), j.error));
+        if (j.status === "failed") out.replaceChildren(h("div.card", errLine(j.error)));
       });
     };
     const left = h("div.card.stack", needKey("anthropic", "Claude"), ...f.els, h("button.btn.primary.block", { onclick: run }, icon("search", 16), "Research"), h("hr.sep"), h("h3", "History"), histEl);
