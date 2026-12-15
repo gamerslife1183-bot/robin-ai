@@ -141,7 +141,9 @@ route("GET", "/api/media", ({ query }) => {
 route("POST", "/api/upload", ({ body }) => {
   const d = parseDataUri(body.dataUrl);
   if (!d) throw new Error("Expected a base64 data URL");
-  return { media: saveMedia(d.buffer, d.mime, { prompt: body.name || "upload", source: "upload" }) };
+  // Images made in the browser on the user's GPU are saved like uploads, tagged so the library shows where they came from.
+  const gpu = body.source === "gpu";
+  return { media: saveMedia(d.buffer, d.mime, { prompt: body.name || "upload", source: gpu ? "your-gpu" : "upload", ...(gpu ? { model: "local:browser-gpu", meta: { seed: body.seed, aspect: body.aspect } } : {}) }) };
 });
 route("DELETE", "/api/media/:id", ({ params }) => (deleteMedia(params.id), { ok: true }));
 

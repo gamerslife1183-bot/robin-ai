@@ -1,4 +1,5 @@
 import { VIDEO_FORMATS } from "./formats.js";
+import { runOnGpu, GPU_MODEL_ID } from "./gpu-ui.js";
 import {
   S, api, mediaUrl, h, md, tagify, toast, busy, handoff, go, track, openModal, uploadFile, pickMedia, mediaEl, mediaSlot, multiSlots,
   modelSelect, keyOk, chipGroup, aspectChips, field, ACTIONS, mediaCard, jobInto, copyBtn, refreshState, esc, icon,
@@ -216,6 +217,26 @@ export function agent(root) {
 }
 
 // ============================================================ STUDIO
+// Studio with "Your GPU": generate in this browser, then keep the picture in the Robin library.
+async function gpuStudio(btn, prompt, aspect, n, grid) {
+  btn.disabled = true;
+  try {
+    await runOnGpu({
+      prompt, aspect, n, grid,
+      onImage: async (r, card) => {
+        const dataUrl = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(r.blob); });
+        const { media } = await api("/api/upload", { body: { name: prompt.slice(0, 200), dataUrl, source: "gpu", seed: r.seed, aspect } });
+        card.el.replaceWith(mediaCard(media));
+        toast(`Made on your GPU in ${(r.ms / 1000).toFixed(1)} s`);
+      },
+    });
+  } catch (e) {
+    toast(e.message || String(e), "bad");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 export function studio(root) {
   const pre = handoff.take("studio") || {};
   let mode = pre.mode || "image";
@@ -228,6 +249,7 @@ export function studio(root) {
     const ta = h("textarea", { placeholder: mode === "image" ? "Describe the image… e.g. a 25-year-old woman in a cozy kitchen holding a green smoothie, laughing" : 'Describe the video… e.g. she takes a sip, looks at the camera and says "okay this actually slaps"', value: pre.prompt || "", style: { minHeight: "130px" } });
     pre.prompt = "";
     const model = modelSelect(mode, "");
+    if (mode === "image") model.insertBefore(h("optgroup", { label: "This device (free, private)" }, h("option", { value: GPU_MODEL_ID }, "Your GPU · runs in this browser, no keys")), model.children[1] || null);
     const aspect = aspectChips("9:16", mode === "video" ? ["9:16", "16:9", "1:1", "4:3", "3:4", "21:9"] : ["9:16", "1:1", "4:5", "3:4", "2:3", "16:9", "4:3", "3:2", "21:9"]);
     const ugc = h("input", { type: "checkbox", checked: true });
     left.replaceChildren(tabs);
@@ -243,7 +265,7 @@ export function studio(root) {
         field("Images", n),
         field("Reference images", refs, "product, actor, style - optional"),
         h("label.toggle", ugc, "Authentic UGC phone-camera look"),
-        h("button.btn.primary.block", { onclick: async (e) => { if (!ta.value.trim()) return toast("Write a prompt first"); const { job } = await busy(e.currentTarget, () => api("/api/studio/image", { body: { prompt: ta.value, model: model.value || undefined, aspect: aspect.value, n: n.value, refIds: refs.values.map((m) => m.id), ugc: ugc.checked } })); jobInto(res.grid, job, { count: n.value }); } }, "Generate image"),
+        h("button.btn.primary.block", { onclick: async (e) => { if (!ta.value.trim()) return toast("Write a prompt first"); if (model.value === GPU_MODEL_ID) return gpuStudio(e.currentTarget, ta.value.trim(), aspect.value, n.value, res.grid); const { job } = await busy(e.currentTarget, () => api("/api/studio/image", { body: { prompt: ta.value, model: model.value || undefined, aspect: aspect.value, n: n.value, refIds: refs.values.map((m) => m.id), ugc: ugc.checked } })); jobInto(res.grid, job, { count: n.value }); } }, "Generate image"),
       );
     } else {
       const start = mediaSlot({ label: "Start frame (optional)", value: pre.image || null });
@@ -678,7 +700,7 @@ export function settings(root) {
   };
 
   const L = c.local;
-  const loc = { ollamaUrl: h("input", { type: "text", value: L.ollamaUrl }), ollamaModel: h("input", { type: "text", value: L.ollamaModel }), a1111Url: h("input", { type: "text", value: L.a1111Url }), comfyUrl: h("input", { type: "text", value: L.comfyUrl }), ffmpegPath: h("input", { type: "text", value: L.ffmpegPath }), comfyWorkflow: h("textarea", { value: L.comfyWorkflow, placeholder: "Paste a ComfyUI workflow exported with “Save (API Format)”. Use {{prompt}}, {{negative}}, {{width}}, {{height}}, {{seed}} as placeholders. Leave empty for the built-in SDXL workflow.", style: { minHeight: "110px", fontFamily: "ui-monospace, monospace", fontSize: "12px" } }) };
+  const loc = { ollamaUrl: h("input", { type: "text", value: L.ollamaUrl }), ollamaModel: h("input", { type: "text", value: L.ollamaModel }), a1111Url: h("input", { type: "text", value: L.a1111Url }), comfyUrl: h("input", { type: "text", value: L.comfyUrl }), comfyPath: h("input", { type: "text", value: L.comfyPath || "", placeholder: "found by itself if it is in your user folder" }), ffmpegPath: h("input", { type: "text", value: L.ffmpegPath }), comfyWorkflow: h("textarea", { value: L.comfyWorkflow, placeholder: "Paste a ComfyUI workflow exported with “Save (API Format)”. Use {{prompt}}, {{negative}}, {{width}}, {{height}}, {{seed}} as placeholders. Leave empty for the built-in SDXL workflow.", style: { minHeight: "110px", fontFamily: "ui-monospace, monospace", fontSize: "12px" } }) };
   const localStatus = h("span.badge", "not checked");
 
   const D = c.defaults;
@@ -717,8 +739,9 @@ export function settings(root) {
       h("h2", { style: { marginTop: "24px" } }, "Local models (free, on your PC)"),
       h(
         "div.card.stack",
-        h("div.row.between", h("div.small.muted", "Run Ollama for text, Automatic1111/Forge or ComfyUI for images/videos. Robin talks to them over localhost."), h("button.btn.sm", { onclick: (e) => busy(e.currentTarget, async () => { const r = await api("/api/test/local", { body: {} }); localStatus.textContent = r.message; }) }, "Check"), localStatus),
+        h("div.row.between", h("div.small.muted", "Ollama for text, ComfyUI or Automatic1111/Forge for images and videos. Robin starts ComfyUI and Ollama by itself when you pick them. No install at all? Pick \"Your GPU\" in Studio: it runs in the browser."), h("button.btn.sm", { onclick: (e) => busy(e.currentTarget, async () => { const r = await api("/api/test/local", { body: {} }); localStatus.textContent = r.message; }) }, "Check"), localStatus),
         h("div.grid.cols-2", field("Ollama URL", loc.ollamaUrl), field("Ollama model", loc.ollamaModel), field("Automatic1111 / Forge URL", loc.a1111Url), field("ComfyUI URL", loc.comfyUrl)),
+        field("ComfyUI folder", loc.comfyPath, "Robin starts ComfyUI from here when you generate locally"),
         field("ComfyUI workflow (API format)", loc.comfyWorkflow),
         field("ffmpeg path", loc.ffmpegPath, S.ffmpeg ? "✓ found" : "not found - needed to stitch clips"),
       ),

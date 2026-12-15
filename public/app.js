@@ -2,6 +2,7 @@ import { S, api, h, refreshState, track, toast, keyOk, icon, HOSTED, BASE, copyB
 import * as V1 from "./views.js";
 import * as V2 from "./views2.js";
 import * as V3 from "./views3.js";
+import { gpuPage } from "./gpu-ui.js";
 const V = { ...V1, ...V2, ...V3 };
 
 export const NAV = [
@@ -252,37 +253,37 @@ async function boot() {
   route();
 }
 
-// Online interface, but Robin isn't running on this computer yet.
+// Online interface without the Robin app: images are made in the browser on the visitor's GPU.
+// The full studio (videos, agent, every tool) needs the Robin app; the page notices when it starts.
 function notRunning() {
   const win = 'irm https://raw.githubusercontent.com/gamerslife1183-bot/robin-ai/main/install.ps1 | iex';
   const mac = 'curl -fsSL https://raw.githubusercontent.com/gamerslife1183-bot/robin-ai/main/install.sh | bash';
   const code = (t) => h("pre.prompt-box", { style: { margin: 0, fontSize: "12.5px", whiteSpace: "pre-wrap", color: "var(--text)" } }, t);
-  const status = h("span.badge", "checking…");
-  document.getElementById("view").replaceChildren(
-    h("div.page", { style: { maxWidth: "760px", margin: "40px auto" } },
-      h("h1", "Start Robin on this computer"),
-      h("p.muted", "This is Robin's online interface. Your images and videos are made by Robin running on your own PC, with your own API keys, so nothing goes through anyone else's server. Install it once, start it, and this page connects by itself."),
-      h("div.card.stack", { style: { marginTop: "18px" } },
-        h("h2", { style: { margin: 0 } }, "Windows (PowerShell)"), code(win), h("div.row", copyBtn(win, "Copy")),
-        h("h2", { style: { margin: "14px 0 0" } }, "macOS / Linux (Terminal)"), code(mac), h("div.row", copyBtn(mac, "Copy")),
-      ),
-      h("div.card.stack", { style: { marginTop: "16px" } },
-        h("div.row.between", h("h2", { style: { margin: 0 } }, "Connection"), status),
-        h("div.small.muted", `Looking for Robin at ${BASE}. Already installed? Open the Robin.ai shortcut on your desktop (or run start.sh).`),
-        h("div.small.muted", "If your browser asks to let this site access devices on your local network, choose Allow: that's how this page reaches Robin on your PC. Chrome, Edge and Firefox work; Safari may block it, so use http://localhost:4477 there."),
-      ),
+  const status = h("span.badge", "not running");
+  const openBtn = h("button.btn.primary", { style: { display: "none" }, onclick: () => location.reload() }, "Open the full studio");
+  const install = h("div.card.stack", { style: { marginTop: "18px" } },
+    h("div.row.between", h("h2", { style: { margin: 0 } }, "Want videos, the Robin agent and every tool?"), h("div.row", status, openBtn)),
+    h("div.small.muted", `Install the free Robin app once. It also runs on your PC with your own keys, and this page connects to it by itself (looking at ${BASE}).`),
+    h("div.grid.cols-2",
+      h("div.stack", h("div.small", h("b", "Windows"), " (PowerShell)"), code(win), h("div.row", copyBtn(win, "Copy"))),
+      h("div.stack", h("div.small", h("b", "macOS / Linux"), " (Terminal)"), code(mac), h("div.row", copyBtn(mac, "Copy"))),
     ),
+    h("div.small.muted", "If your browser asks to let this site access devices on your local network, choose Allow: that's how it reaches the Robin app."),
   );
-  const tryAgain = async () => {
+  document.getElementById("crumbs").textContent = "Your GPU";
+  document.getElementById("view").replaceChildren(gpuPage({ installCard: install }));
+  const look = async () => {
     try {
-      await fetch(`${BASE}/api/state`).then((r) => { if (!r.ok) throw new Error(r.status); });
-      location.reload();
+      const r = await fetch(`${BASE}/api/state`);
+      if (!r.ok) throw new Error(r.status);
+      status.className = "badge ok";
+      status.textContent = "Robin app found";
+      openBtn.style.display = "";
     } catch {
-      status.textContent = "not running yet";
-      setTimeout(tryAgain, 3000);
+      setTimeout(look, 4000);
     }
   };
-  setTimeout(tryAgain, 2500);
+  setTimeout(look, 4000);
 }
 
 boot().catch((e) => {

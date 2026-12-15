@@ -1,13 +1,14 @@
 // Local models on your own PC: Ollama (text), Automatic1111/Forge and ComfyUI (images; ComfyUI can also run video workflows).
 import { getConfig } from "../lib/store.js";
 import { fetchJson, fetchBuffer, sleep, ASPECTS } from "../lib/util.js";
+import { ensureComfy, ensureOllama } from "../lib/launcher.js";
 
 const cfg = () => getConfig().local;
 const trim = (u) => (u || "").replace(/\/+$/, "");
 
 const HOW_TO_START = {
   Automatic1111: "Install and start Automatic1111 or Forge with the --api flag, or pick the ComfyUI (local) model if you use ComfyUI.",
-  ComfyUI: "Start ComfyUI (in its folder: venv\\Scripts\\python main.py), then try again.",
+  ComfyUI: "Robin starts ComfyUI by itself when it finds it in your user folder (ComfyUI or ComfyUI_windows_portable). If yours is elsewhere, put its folder in Settings → Local → ComfyUI folder, or start it yourself. No ComfyUI? Pick \"Your GPU\" in the model list instead: it runs in the browser with nothing to install.",
   Ollama: "Install Ollama from ollama.com and run it, then try again.",
 };
 
@@ -24,6 +25,7 @@ async function reach(name, url, fn) {
 export async function text({ system, prompt, media = [] }) {
   const { ollamaUrl, ollamaModel } = cfg();
   const images = media.filter((m) => m.mime.startsWith("image/")).map((m) => m.base64);
+  await ensureOllama(ollamaUrl).catch(() => {});
   const res = await reach("Ollama", ollamaUrl, () => fetchJson(
     `${trim(ollamaUrl)}/api/chat`,
     {
@@ -111,6 +113,7 @@ async function autoWorkflow(base) {
 
 export async function comfy({ prompt, aspect = "9:16", negative = "blurry, lowres, watermark, text", onProgress = () => {} }) {
   const base = trim(cfg().comfyUrl);
+  await ensureComfy(base, { configuredPath: cfg().comfyPath, onProgress });
   const { w, h } = ASPECTS[aspect] || ASPECTS["9:16"];
   let wf;
   let label = "your workflow";
