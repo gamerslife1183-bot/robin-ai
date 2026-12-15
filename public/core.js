@@ -10,7 +10,20 @@ const pickBase = () => {
   return localStorage.getItem("robinUrl") || "http://localhost:4477";
 };
 export const BASE = HOSTED ? pickBase() : "";
-export const mediaUrl = (u) => (BASE && typeof u === "string" && u.startsWith("/media/") ? BASE + u : u);
+
+// Signed-in session. On Robin's own page it is an HttpOnly cookie; the online page keeps a token for the Robin on this PC.
+const TOKEN_KEY = `robinToken:${BASE}`;
+export const auth = {
+  get token() { return HOSTED ? localStorage.getItem(TOKEN_KEY) || "" : ""; },
+  set token(v) { if (HOSTED) v ? localStorage.setItem(TOKEN_KEY, v) : localStorage.removeItem(TOKEN_KEY); },
+  mediaToken: "",
+};
+export const authHeaders = () => (auth.token ? { authorization: `Bearer ${auth.token}` } : {});
+// <img>/<video> on the online page can't send headers, so media links carry a read-only token.
+export const mediaUrl = (u) => {
+  if (!BASE || typeof u !== "string" || !u.startsWith("/media/")) return u;
+  return BASE + u + (auth.mediaToken && !u.includes("t=") ? `${u.includes("?") ? "&" : "?"}t=${auth.mediaToken}` : "");
+};
 const fixMedia = (v) => {
   if (!BASE || v == null) return v;
   if (typeof v === "string") return mediaUrl(v);
@@ -22,13 +35,13 @@ const fixMedia = (v) => {
 export async function api(path, { method, body } = {}) {
   const res = await fetch(BASE + path, {
     method: method || (body ? "POST" : "GET"),
-    headers: body ? { "content-type": "application/json" } : {},
+    headers: { ...(body ? { "content-type": "application/json" } : {}), ...authHeaders() },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = fixMedia(await res.json().catch(() => ({})));
-  if (res.status === 401 && data.login && !HOSTED) {
-    location.href = "/login";
-    throw new Error("Signed out");
+  if (res.status === 401 && data.login) {
+    window.dispatchEvent(new Event("robin:signed-out"));
+    throw new Error("Please sign in again");
   }
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;

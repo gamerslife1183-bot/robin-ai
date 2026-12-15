@@ -1,9 +1,10 @@
-import { S, api, h, refreshState, track, toast, keyOk, icon, HOSTED, BASE, copyBtn } from "./core.js";
+import { S, api, h, refreshState, track, toast, keyOk, icon, HOSTED, BASE, copyBtn, auth } from "./core.js";
 import * as V1 from "./views.js";
 import * as V2 from "./views2.js";
 import * as V3 from "./views3.js";
 import { gpuPage } from "./gpu-ui.js";
-const V = { ...V1, ...V2, ...V3 };
+import { authStatus, signIn, chooseNewPassword, signOut, avatar, account } from "./auth-ui.js";
+const V = { ...V1, ...V2, ...V3, account };
 
 export const NAV = [
   ["Main", [
@@ -47,6 +48,7 @@ export const NAV = [
     ["memory", "memory", "Memory & Skills"],
     ["usage", "usage", "Usage"],
     ["connect", "connect", "Connect Claude"],
+    ["account", "actors", "Account & team"],
     ["settings", "settings", "Settings"],
   ]],
 ];
@@ -71,6 +73,7 @@ const DESCRIPTIONS = {
   adFinder: "Ads running now + why they work",
   library: "All your files",
   brands: "Your brand's details",
+  account: "Profile, Google sign-in, team",
   settings: "API keys, local models, defaults",
   scenes: "Storyboard → keyframes → multi-scene video",
   switchActor: "Swap the person in any video",
@@ -147,7 +150,7 @@ function renderNav(active) {
     h("a.rail-keys", { href: "#/settings", title: `${on}/${all.length} providers connected - manage keys`, class: on ? "" : "none" }, icon("connect", 15), h("b", `${on}/${all.length}`)),
     h("a.rail-icon", { href: "#/usage", title: "Usage", class: active === "usage" ? "active" : "" }, icon("usage", 19)),
     h("a.rail-icon", { href: "#/settings", title: "Settings", class: active === "settings" ? "active" : "" }, icon("gear", 19)),
-    ...(S.remote?.on ? [h("button.rail-icon", { title: "Sign out", onclick: async () => { await fetch("/api/logout", { method: "POST" }); location.href = "/login"; } }, icon("logout", 18))] : []),
+    ...(S.me && !S.meLocal ? [h("a.rail-user", { href: "#/account", title: `Signed in as ${S.me.name || S.me.email} (${S.me.role}) - account & team`, class: active === "account" ? "active" : "" }, avatar(S.me, 30)), h("button.rail-icon", { title: "Sign out", onclick: signOut }, icon("logout", 18))] : []),
     h("a.rail-acct", { href: "#/brands", title: brand ? `Brand: ${brand.name}` : "Set up your brand" }, h("span.av", initial), h("span", brand ? brand.name.slice(0, 9) : "Brand")),
   );
   const crumbs = document.getElementById("crumbs");
@@ -236,7 +239,32 @@ async function route() {
   }
 }
 
+// Signed in? Otherwise show the sign-in screen (Robin's own page and the online page alike).
+async function ensureSignedIn() {
+  const st = await authStatus();
+  if (st.legacy) return setTimeout(() => toast("Your Robin app is an older version. Run the install command again to get accounts and Google sign-in."), 1500);
+  let me = await api("/api/me").catch(() => null);
+  if (!me) {
+    await signIn(st);
+    me = await api("/api/me");
+  }
+  if (me.user.mustChange) me.user = await chooseNewPassword(me.user);
+  S.me = me.user;
+  S.meLocal = me.local;
+  auth.mediaToken = me.mediaToken || "";
+}
+
+let signingIn = false;
+window.addEventListener("robin:signed-out", async () => {
+  if (signingIn || !S.me) return;
+  signingIn = true;
+  auth.token = "";
+  await signIn(await authStatus());
+  location.reload();
+});
+
 async function boot() {
+  await ensureSignedIn();
   await refreshState();
   V.installActions();
   renderBrands();
@@ -274,8 +302,8 @@ function notRunning() {
   document.getElementById("view").replaceChildren(gpuPage({ installCard: install }));
   const look = async () => {
     try {
-      const r = await fetch(`${BASE}/api/state`);
-      if (!r.ok) throw new Error(r.status);
+      const r = await fetch(`${BASE}/api/auth/status`);
+      if (!r.ok && r.status !== 404) throw new Error(r.status);
       status.className = "badge ok";
       status.textContent = "Robin app found";
       openBtn.style.display = "";

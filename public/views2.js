@@ -1,5 +1,5 @@
 // Robin.ai - research suite, scene builder, switch actor, dubbing, sound, enhance, timeline editor, memory, usage, Claude connector.
-import { S, BASE, api, h, toast, busy, handoff, go, track, pickMedia, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon } from "./core.js";
+import { S, BASE, authHeaders, api, h, toast, busy, handoff, go, track, pickMedia, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon } from "./core.js";
 import { page, resultsPanel } from "./views.js";
 
 const post = (url, body) => api(url, { body });
@@ -484,7 +484,7 @@ export function connect(root) {
   const tools = h("div.chips");
   const test = async (e) => {
     await busy(e.currentTarget, async () => {
-      const r = await fetch(`${BASE}/mcp`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }).then((x) => x.json());
+      const r = await fetch(`${BASE}/mcp`, { method: "POST", headers: { "content-type": "application/json", ...authHeaders() }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }).then((x) => x.json());
       status.className = "badge ok";
       status.textContent = `working · ${r.result.tools.length} tools`;
       tools.replaceChildren(...r.result.tools.map((t) => h("span.chip", { title: t.description }, t.name)));

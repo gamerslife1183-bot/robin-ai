@@ -664,6 +664,11 @@ const PROVIDERS = [
 
 export function settings(root) {
   const c = S.config;
+  const admin = !S.me || S.me.role === "owner" || S.me.role === "admin";
+  if (!admin) {
+    root.append(page("Settings", "", h("div.card.stack", h("b", "API keys and models are managed by the owner"), h("div.small.muted", "You can use every tool with the keys they connected. Your profile and password are on the Account page."), h("div.row", h("a.btn.sm", { href: "#/account" }, "Open my account")))));
+    return;
+  }
   const keyInputs = {};
   const conns = PROVIDERS.map((p) => {
     const input = (keyInputs[p.id] = h("input", { type: "password", value: c.keys[p.id] || "", placeholder: "Paste API key", autocomplete: "off" }));
@@ -734,7 +739,8 @@ export function settings(root) {
     page(
       "Settings",
       "Keys are stored only on this computer (robin-ai/data/config.json) and sent only to the provider they belong to. Add as many or as few as you like.",
-      h("h2", "Connections"),
+      h("a.card.row.acct-link", { href: "#/account" }, h("div.stack", { style: { gap: "3px" } }, h("b", "Account & team"), h("div.small.muted", "Sign in with Google, invite people, roles, passwords")), h("span.btn.sm", { style: { marginLeft: "auto" } }, "Open →")),
+      h("h2", { style: { marginTop: "24px" } }, "Connections"),
       h("div.grid.cols-2", conns),
       h("h2", { style: { marginTop: "24px" } }, "Local models (free, on your PC)"),
       h(

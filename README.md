@@ -39,7 +39,7 @@ The online page is only the interface. When you generate something, the page sen
 
 ## Install (one command)
 
-Robin installs and runs **on your own computer**. Everything you make is generated from your PC with **your own API keys** and saved in a `data` folder on your PC. There is no Robin server in the middle, no account and no tracking. Robin only listens on `localhost`, so other devices can't use it.
+Robin installs and runs **on your own computer**. Everything you make is generated from your PC with **your own API keys** and saved in a `data` folder on your PC. There is no Robin server in the middle and no tracking. Your account lives in that `data` folder too. Robin only listens on `localhost`, so other devices can't use it.
 
 **Windows** (PowerShell):
 
@@ -64,12 +64,25 @@ Next time, open it with the **Robin.ai** desktop shortcut (Windows) or `~/Robin.
 
 ### First run
 
-Open **Settings** in Robin, paste the API keys you have, and press **Test** for each one. You don't need every key: Robin uses whatever you connect.
+Robin first asks you to **create your account** (name, email, password). You become the owner. Then open **Settings**, paste the API keys you have, and press **Test** for each one. You don't need every key: Robin uses whatever you connect.
 - The fastest full setup is **Anthropic + Google**: Claude writes, Nano Banana makes the images and Veo makes talking videos with voice.
 - Add **fal.ai** for Kling, Seedance and lip-sync.
 - For **fully offline, free** generation, pick **Your GPU** (runs in the browser), or install Ollama or ComfyUI and pick the *Local* models. Robin starts ComfyUI by itself when it finds it in your user folder (`ComfyUI` or `ComfyUI_windows_portable`); for any other place, set *Settings → Local → ComfyUI folder*.
 
 Your keys stay in `data/config.json` on your PC. Robin sends each one only to that provider's own API.
+
+## Accounts and Sign in with Google
+
+Robin has real accounts: email and password, or **Continue with Google**. Click your picture at the bottom of the left bar to open **Account & team**.
+
+- **Roles.** The first account is the **owner**. **Admins** can also manage keys and the team. **Members** can use every tool but never see API keys.
+- **Inviting people.** Type their email, pick a role, press **Invite**. They sign in with Google or create a password using that email. You can also let in anyone with an email at your domain (for example `@yourcompany.com`), or anyone at all.
+- **Turn on Google sign-in (one time, free).** In *Account & team → Sign-in settings*, open *How to get a Google Client ID* and follow the steps: create a **Web application** client in Google Cloud Console, add the listed **Authorized JavaScript origins** (`http://localhost:4477`, `https://gamerslife1183-bot.github.io`, plus your server address if you have one), then paste the Client ID. No client secret is needed. Robin checks every Google sign-in against Google's signing keys, your Client ID and a verified email. A server can set `GOOGLE_CLIENT_ID` instead.
+- **Forgot your password?** The owner or an admin can reset teammates' passwords in *Account & team*. If you're the owner, run `npm run reset-password -- you@example.com` in the Robin folder. It prints a one-time password, and Robin asks for a new one after you sign in with it.
+- **Security.** Passwords are stored as scrypt hashes, sign-ins last 30 days (**Sign out everywhere** ends them all), and repeated wrong tries are locked out for 15 minutes. On the online page, Robin on your PC hands the page its own sign-in token, and image links carry a read-only token.
+- **Only you on this PC?** The owner can turn off *Require sign-in on this computer*. Robin then opens without the sign-in screen, as before.
+- Robin on your PC is reachable only from that PC. To give teammates logins from anywhere, run Robin on a server ([DEPLOY.md](DEPLOY.md)).
+- Claude Desktop and Claude Code on the same PC keep working without a token.
 
 ## Features
 
@@ -134,7 +147,7 @@ While Robin is running, it serves an MCP endpoint at `http://localhost:4477/mcp`
 
 ## Run it on a server
 
-See [DEPLOY.md](DEPLOY.md): a free Oracle Cloud VM, HTTPS, password sign-in and a secret token for Claude, set up with one command (`deploy/deploy.ps1`).
+See [DEPLOY.md](DEPLOY.md): a free Oracle Cloud VM, HTTPS, accounts with Google sign-in and a secret token for Claude, set up with one command (`deploy/deploy.ps1`).
 
 ## License
 

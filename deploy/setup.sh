@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Robin.ai server setup for an Oracle Cloud Always Free VM (Ubuntu 22.04 / 24.04, ARM or AMD).
-# Safe to run again: it updates the app and keeps your data, password and keys.
+# Safe to run again: it updates the app and keeps your data, accounts and keys.
 #
 #   sudo bash setup.sh --ip <public ip> [--domain robin.example.com]
 #
@@ -76,11 +76,14 @@ chmod 750 "$DATA"
 
 NEW_PASSWORD=""
 if [ ! -f "$ENVF" ]; then
-  step "Creating settings and a sign-in password"
+  step "Creating settings and a one-time setup code"
   NEW_PASSWORD="$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20)"
   cat > "$ENVF" <<EOF
 # Robin.ai settings. After editing: sudo systemctl restart robin
-ROBIN_PASSWORD=$NEW_PASSWORD
+# Needed once, to create the owner account on first visit.
+ROBIN_SETUP_CODE=$NEW_PASSWORD
+# Optional: Sign in with Google (see DEPLOY.md). Can also be set in the app.
+GOOGLE_CLIENT_ID=
 PUBLIC_URL=$URL
 HOST=127.0.0.1
 PORT=4477
@@ -146,8 +149,8 @@ fi
 
 printf '\n\033[1;32mDone.\033[0m Open: %s\n' "$URL"
 if [ -n "$NEW_PASSWORD" ]; then
-  printf 'Sign-in password: \033[1m%s\033[0m  (save it now; it is stored in %s)\n' "$NEW_PASSWORD" "$ENVF"
+  printf 'Setup code: \033[1m%s\033[0m  (enter it once to create the owner account; also stored in %s)\n' "$NEW_PASSWORD" "$ENVF"
 else
-  echo "Your password is unchanged (stored in $ENVF)."
+  echo "Your accounts are unchanged."
 fi
 echo "If the page does not load in a minute, open ports 80 and 443 in the Oracle console (see DEPLOY.md, step 2)."

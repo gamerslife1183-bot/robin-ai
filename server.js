@@ -13,15 +13,11 @@ import * as R from "./lib/research.js";
 import * as Y from "./lib/extras2.js";
 import { startJob } from "./lib/engine.js";
 import { DEFAULT_COMFY_WORKFLOW } from "./providers/local.js";
-import { AUTH_ON, PUBLIC_URL, MCP_TOKEN, LOGIN_PAGE, loggedIn, login, logoutCookie, tokenOk, originOk, cors, HOSTED_ORIGINS } from "./lib/auth.js";
+import { SERVER_MODE, PUBLIC_URL, MCP_TOKEN, SETUP_CODE, currentUser, requireAdmin, authRoute, accountRoute, mcpAllowed, mediaAllowed, originOk, cors, HOSTED_ORIGINS, needsSetupNow } from "./lib/auth.js";
 
 const PORT = Number(process.env.PORT) || 4477;
 const HOST = process.env.HOST || "127.0.0.1";
-// Local-only by default: anything other than this PC needs a password (see DEPLOY.md).
-if (!/^(127\.\d+\.\d+\.\d+|localhost|::1)$/.test(HOST) && !AUTH_ON) {
-  console.error(`\n  Refusing to listen on ${HOST}: other devices could use your API keys. Set ROBIN_PASSWORD first, or leave HOST unset to keep Robin on this PC only.\n`);
-  process.exit(1);
-}
+// Listening for other devices (or PUBLIC_URL set) turns on server mode: accounts are always required there (see DEPLOY.md).
 const PUBLIC = path.join(ROOT, "public");
 
 const MIME = {
@@ -81,11 +77,15 @@ const jobView = (j) => j && { ...j, media: j.outputs.map((id) => getDb().media.f
 const routes = [];
 const route = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pattern.replace(/:(\w+)/g, "(?<$1>[^/]+)")}$`), fn });
 
-route("GET", "/api/state", () => {
+route("GET", "/api/state", ({ user }) => {
   const db = getDb();
+  const admin = user.role === "owner" || user.role === "admin";
+  const config = publicConfig();
+  // Members can use every tool but never see key fragments.
+  if (!admin) for (const k of Object.keys(config.keys || {})) if (config.keys[k]) config.keys[k] = "••••";
   return {
-    remote: { on: AUTH_ON, url: PUBLIC_URL || null, mcpToken: AUTH_ON ? MCP_TOKEN : null },
-    config: publicConfig(),
+    remote: { on: SERVER_MODE, url: PUBLIC_URL || null, mcpToken: SERVER_MODE && admin ? MCP_TOKEN : null },
+    config,
     models: MODELS,
     brands: db.brands,
     activeBrandId: db.activeBrandId,
@@ -109,7 +109,8 @@ route("GET", "/api/state", () => {
   };
 });
 
-route("POST", "/api/config", ({ body }) => {
+route("POST", "/api/config", ({ body, user }) => {
+  requireAdmin(user);
   const patch = structuredClone(body);
   // Masked keys ("••••1234") mean "unchanged".
   if (patch.keys) for (const [k, v] of Object.entries(patch.keys)) if (typeof v === "string" && v.startsWith("••••")) delete patch.keys[k];
@@ -117,7 +118,8 @@ route("POST", "/api/config", ({ body }) => {
   return { config: publicConfig() };
 });
 
-route("POST", "/api/test/:provider", async ({ params }) => {
+route("POST", "/api/test/:provider", async ({ params, user }) => {
+  requireAdmin(user);
   const p = providers[params.provider];
   if (!p?.test) {
     if (params.provider === "anthropic") {
@@ -339,7 +341,7 @@ route("GET", "/api/usage", ({ query }) => {
 // ---------- MCP connector: lets Claude Desktop / Claude Code use Robin's tools ----------
 async function mcp(req, res, url) {
   if (!originOk(req)) return send(res, 403, { error: "forbidden origin" });
-  if (!tokenOk(req, url) && !loggedIn(req)) {
+  if (!mcpAllowed(req, url)) {
     res.writeHead(401, { "content-type": "application/json", "www-authenticate": 'Bearer realm="robin"' });
     return res.end(JSON.stringify({ error: "Missing or wrong token. Send Authorization: Bearer <your Robin MCP token>." }));
   }
@@ -363,7 +365,7 @@ async function mcp(req, res, url) {
           const out = await runTool(m.params.name, m.params.arguments || {});
           const base = PUBLIC_URL || `http://localhost:${PORT}`;
           let text = JSON.stringify(out, null, 2).replace(/"\/media\/([^"?]+)"/g, (_, f) => `"${base}/media/${f}"`);
-          if (AUTH_ON) text = text.replace(/("https?:\/\/[^"]+\/media\/[^"?]+)"/g, `$1?key=${MCP_TOKEN}"`);
+          if (SERVER_MODE) text = text.replace(/("https?:\/\/[^"]+\/media\/[^"?]+)"/g, `$1?key=${MCP_TOKEN}"`);
           return ok({ content: [{ type: "text", text }] });
         } catch (e) {
           return ok({ content: [{ type: "text", text: `Error: ${e.message}` }], isError: true });
@@ -386,49 +388,41 @@ const server = http.createServer(async (req, res) => {
   const p = decodeURIComponent(url.pathname);
   try {
     if (cors(req, res)) return;
-    // ---- sign-in (only active when ROBIN_PASSWORD is set) ----
-    if (p === "/login") {
-      if (!AUTH_ON || loggedIn(req)) return redirect(res, "/");
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-      return res.end(LOGIN_PAGE);
-    }
-    if (p === "/api/login" && req.method === "POST") {
-      const r = login(req, (await readBody(req)).password);
-      if (!r.ok) return send(res, r.status, { error: r.error });
-      res.writeHead(200, { "content-type": "application/json", "set-cookie": r.cookie });
-      return res.end('{"ok":true}');
-    }
-    if (p === "/api/logout" && req.method === "POST") {
-      res.writeHead(200, { "content-type": "application/json", "set-cookie": logoutCookie() });
-      return res.end('{"ok":true}');
-    }
+    if (p === "/login") return redirect(res, "/");
     if (p === "/mcp") return await mcp(req, res, url);
-    if (p === "/logo.svg") return serveFile(req, res, path.join(PUBLIC, "logo.svg"));
-    const authed = loggedIn(req);
-    if (p.startsWith("/media/") && !authed && !tokenOk(req, url)) return send(res, 401, { error: "Sign in first" });
+    if (p.startsWith("/media/")) {
+      if (!mediaAllowed(req, url)) return send(res, 401, { error: "Sign in first" });
+      return serveFile(req, res, path.join(MEDIA_DIR, path.basename(p)));
+    }
     if (p.startsWith("/api/")) {
-      if (!authed) return send(res, 401, { error: "Sign in first", login: true });
       if (!originOk(req)) return send(res, 403, { error: "forbidden origin" });
-    } else if (!p.startsWith("/media/") && !authed) return redirect(res, "/login");
-    if (p.startsWith("/api/")) {
+      // Sign-in endpoints work without a session.
+      if (p.startsWith("/api/auth/") && p !== "/api/auth/settings") {
+        const body = req.method === "POST" ? await readBody(req) : {};
+        const r = await authRoute(req, p, body);
+        if (!r) return send(res, 404, { error: `No route ${req.method} ${p}` });
+        res.writeHead(r.status, { "content-type": "application/json", "cache-control": "no-store", ...(r.cookie ? { "set-cookie": r.cookie } : {}) });
+        return res.end(JSON.stringify(r.body));
+      }
+      const user = currentUser(req);
+      if (!user) return send(res, 401, { error: "Sign in first", login: true });
+      const body = req.method === "POST" || req.method === "DELETE" ? await readBody(req) : {};
+      const acct = await accountRoute(req, p, body, user);
+      if (acct) return send(res, 200, acct);
       const r = routes.find((x) => x.method === req.method && x.re.test(p));
       if (!r) return send(res, 404, { error: `No route ${req.method} ${p}` });
       const params = r.re.exec(p).groups || {};
-      const body = req.method === "POST" ? await readBody(req) : {};
-      const out = await r.fn({ params, body, query: url.searchParams, req });
+      const out = await r.fn({ params, body, query: url.searchParams, req, user });
       return send(res, 200, out);
     }
-    if (p.startsWith("/media/")) {
-      const file = path.join(MEDIA_DIR, path.basename(p));
-      return serveFile(req, res, file);
-    }
+    // The page itself holds no secrets; it shows the sign-in screen when the API says so.
     const file = path.normalize(path.join(PUBLIC, p === "/" ? "index.html" : p));
     if (!file.startsWith(PUBLIC)) return send(res, 403, { error: "forbidden" });
     if (!fs.existsSync(file)) return serveFile(req, res, path.join(PUBLIC, "index.html"));
     return serveFile(req, res, file);
   } catch (e) {
-    console.error(`[${req.method} ${p}]`, e.message);
-    return send(res, 500, { error: e.message || String(e) });
+    if (!e.status) console.error(`[${req.method} ${p}]`, e.message);
+    return send(res, e.status || 500, { error: e.message || String(e), ...(e.extra || {}) });
   }
 });
 
@@ -440,7 +434,8 @@ function redirect(res, to) {
 server.requestTimeout = 0;
 server.headersTimeout = 0;
 server.listen(PORT, HOST, () => {
-  console.log(`\n  🐦 Robin.ai is running →  ${PUBLIC_URL || `http://localhost:${PORT}`}${AUTH_ON ? "  (password protected)" : ""}\n`);
+  console.log(`\n  🐦 Robin.ai is running →  ${PUBLIC_URL || `http://localhost:${PORT}`}${SERVER_MODE ? "  (sign-in required)" : ""}\n`);
+  if (needsSetupNow()) console.log(SERVER_MODE ? `  First run: open the link above and create the owner account. Setup code: ${SETUP_CODE}\n` : "  First run: open the link above and create your Robin account.\n");
   if (HOSTED_ORIGINS.length) console.log(`  Online interface allowed: ${HOSTED_ORIGINS.join(", ")} (generation still runs here)\n`);
   if (!Object.values(getConfig().keys).some(Boolean)) console.log("  First run: open Settings in the app and paste your API keys.\n");
 });
