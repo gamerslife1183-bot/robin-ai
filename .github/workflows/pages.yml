@@ -30,6 +30,12 @@ jobs:
           cp -r public/. _site/
           sed -i 's#<head>#<head>\n  <meta name="robin-hosted" content="1" />#' _site/index.html
           grep -q robin-hosted _site/index.html
+          # Version every app file with this commit, so a browser never mixes old cached files with new ones.
+          V=${GITHUB_SHA::8}
+          sed -i -E "s#([\"'])\./([A-Za-z0-9_-]+\.js)\1#\1./\2?v=$V\1#g" _site/*.js
+          sed -i -E "s#src=\"app\.js\"#src=\"app.js?v=$V\"#; s#href=\"styles\.css\"#href=\"styles.css?v=$V\"#" _site/index.html
+          grep -q "app.js?v=$V" _site/index.html
+          ! grep -nE "from [\"']\./[A-Za-z0-9_-]+\.js[\"']" _site/*.js
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
