@@ -457,3 +457,45 @@ a.acct-link:hover { box-shadow: inset 0 0 0 1px var(--line2); }
 .btn.conn-off:hover { color: #ff6b6b; }
 .ok-text { color: #3ecf8e; }
 .bad-text { color: #ff6b6b; }
+
+/* ---------- Robin dropdowns (public/select-ui.js replaces the system list) ---------- */
+select.rsel-native { display: none !important; }
+.rsel-btn {
+  width: 100%; display: flex; align-items: center; gap: 8px; min-width: 0; text-align: left; cursor: pointer;
+  background: #1a1a1d; border: 0; border-radius: var(--r-sm); padding: 11px 13px; color: var(--text); outline: none;
+  box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .15s, background .15s;
+}
+.rsel-btn:hover { background: #1f1f23; box-shadow: inset 0 0 0 1px var(--line2); }
+.rsel-btn:focus-visible, .rsel-btn.open { background: #1d1d20; box-shadow: inset 0 0 0 1px #6b6b73, 0 0 0 3px rgba(255, 255, 255, 0.06); }
+.rsel-btn:disabled { opacity: .5; cursor: default; }
+.rsel-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rsel-tag { font-size: 10.5px; padding: 2px 7px; border-radius: 20px; background: rgba(255, 107, 61, .14); color: var(--accent2); white-space: nowrap; }
+.rsel-caret { display: flex; color: var(--dim); transition: transform .18s, color .15s; flex: none; }
+.rsel-btn:hover .rsel-caret { color: var(--muted); }
+.rsel-btn.open .rsel-caret { transform: rotate(180deg); color: var(--text); }
+.node-body .rsel-btn { padding: 7px 9px; }
+.team-row .rsel-btn.sm { width: auto; padding: 6px 10px; font-size: 12px; }
+.node-in .rsel-btn { width: auto; max-width: 100px; padding: 4px 6px !important; font-size: 11.5px; }
+
+.rsel-menu {
+  position: fixed; z-index: 90; display: flex; flex-direction: column; max-width: min(460px, calc(100vw - 16px));
+  background: rgba(30, 30, 34, .97); backdrop-filter: blur(14px); border-radius: 14px; padding: 6px; outline: none;
+  box-shadow: inset 0 0 0 1px var(--line2), var(--shadow); animation: rsel-in .13s ease-out; transform-origin: top;
+}
+.rsel-menu.up { transform-origin: bottom; }
+@keyframes rsel-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+.rsel-menu.up { animation-name: rsel-in-up; }
+@keyframes rsel-in-up { from { opacity: 0; transform: translateY(4px) scale(.98); } to { opacity: 1; transform: none; } }
+.rsel-search { margin: 2px 2px 6px; padding: 8px 11px !important; font-size: 13px; width: auto !important; }
+.rsel-list { overflow-y: auto; min-height: 0; }
+.rsel-group + .rsel-group, .rsel-opt + .rsel-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.rsel-group-name { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); padding: 8px 10px 4px; }
+.rsel-opt { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; cursor: pointer; font-size: 13px; color: #e4e4e7; white-space: nowrap; }
+.rsel-opt.active { background: var(--panel3); color: var(--text); }
+.rsel-opt.on { color: var(--text); font-weight: 600; }
+.rsel-opt.locked .rsel-name { color: var(--muted); }
+.rsel-opt.disabled { opacity: .4; cursor: default; }
+.rsel-check { width: 14px; flex: none; color: var(--accent); font-size: 12px; text-align: center; }
+.rsel-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.rsel-badge { font-size: 10.5px; padding: 2px 7px; border-radius: 20px; background: rgba(255, 255, 255, .06); color: var(--dim); }
+.rsel-opt.active .rsel-badge { background: rgba(255, 107, 61, .14); color: var(--accent2); }

@@ -3,6 +3,9 @@ import * as V1 from "./views.js";
 import * as V2 from "./views2.js";
 import * as V3 from "./views3.js";
 import { gpuPage } from "./gpu-ui.js";
+import { installSelects } from "./select-ui.js";
+
+installSelects(); // Robin-styled dropdowns everywhere
 import { authStatus, signIn, chooseNewPassword, signOut, avatar, account, connectScreen } from "./auth-ui.js";
 const V = { ...V1, ...V2, ...V3, account };
 
