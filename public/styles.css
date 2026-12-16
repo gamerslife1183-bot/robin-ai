@@ -451,3 +451,9 @@ a.acct-link:hover { box-shadow: inset 0 0 0 1px var(--line2); }
 @keyframes dlgpop { from { transform: scale(.97); opacity: 0; } }
 
 .media-missing { width: 100%; height: 100%; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-size: 12.5px; background: repeating-linear-gradient(135deg, #1b1b1e 0 10px, #1f1f22 10px 20px); }
+
+/* Disconnect on connection cards */
+.btn.conn-off { padding: 2px 8px; font-size: 11px; color: var(--muted, #9a9a9a); }
+.btn.conn-off:hover { color: #ff6b6b; }
+.ok-text { color: #3ecf8e; }
+.bad-text { color: #ff6b6b; }

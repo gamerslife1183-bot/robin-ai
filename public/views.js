@@ -76,7 +76,7 @@ export function home(root) {
       h("div.grid", { style: { gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" } }, tools.map(([r, ico, t, d]) => h("a.tool-card", { href: `#/${r}` }, h("div.ico", icon(ico, 20)), h("b", t), h("span", d)))),
     ),
   );
-  if (!conns.some(keyOk)) toast("Welcome! Start by adding at least one API key in Settings.");
+  if (!conns.some(keyOk)) toast("Welcome! Nothing is connected yet, so Robin uses free local models: ComfyUI for images and an open-source brain for text. Add API keys in Settings for cloud models.");
   api("/api/media?limit=8").then(({ media }) => {
     api("/api/media?limit=100000").then((all) => (statCreations.querySelector(".big").textContent = all.media.length));
     if (!media.length) return;
@@ -676,6 +676,27 @@ export function settings(root) {
   const conns = PROVIDERS.map((p) => {
     const input = (keyInputs[p.id] = h("input", { type: "password", value: c.keys[p.id] || "", placeholder: "Paste API key", autocomplete: "off" }));
     const status = h("span.badge", { class: c.keys[p.id] ? "ok" : "" }, c.keys[p.id] ? "saved" : "not set");
+    // Disconnect: forget the saved key. With nothing connected, images are made with ComfyUI on this PC.
+    const disc = h("button.btn.sm.ghost.conn-off", {
+      style: { display: c.keys[p.id] ? "" : "none" },
+      title: "Forget this key",
+      onclick: async () => {
+        if (!(await confirmBox(`Disconnect ${p.name}?`, "Robin forgets this key. Tools that used it switch to free local models where they can (ComfyUI for images, your local brain for text). You can paste a key again any time.", { ok: "Disconnect" }))) return;
+        const old = input.value;
+        input.value = "";
+        try {
+          await saveKeys();
+          status.className = "badge";
+          status.textContent = "not set";
+          disc.style.display = "none";
+          toast(`${p.name} disconnected`, "ok");
+          window.dispatchEvent(new Event("robin:brands"));
+        } catch (e) {
+          input.value = old;
+          toast(e.message, "bad");
+        }
+      },
+    }, "Disconnect");
     // Save each key as soon as it's pasted or edited - no need to find the Save button.
     input.addEventListener("change", async () => {
       try {
@@ -683,6 +704,7 @@ export function settings(root) {
         const v = input.value.trim();
         status.className = v ? "badge ok" : "badge";
         status.textContent = v ? "saved ✓" : "not set";
+        disc.style.display = v ? "" : "none";
         if (v) toast(`${p.name} key saved`, "ok");
         window.dispatchEvent(new Event("robin:brands"));
       } catch (e) {
@@ -695,7 +717,7 @@ export function settings(root) {
       h(
         "div.stack",
         { style: { gap: "8px" } },
-        h("div.row.between", h("b", p.name), status),
+        h("div.row.between", h("b", p.name), h("div.row", { style: { gap: "6px" } }, disc, status)),
         h("div.small.muted", p.what),
         h("div.row", { style: { flexWrap: "nowrap" } }, input, h("button.btn.sm", { onclick: (e) => busy(e.currentTarget, async () => { await saveKeys(); try { const r = await api(`/api/test/${p.id}`, { body: {} }); status.className = "badge ok"; status.textContent = r.message; } catch (er) { status.className = "badge bad"; status.textContent = "failed"; throw er; } }) }, "Test"), h("a.btn.sm.ghost", { href: p.url, target: "_blank", rel: "noopener" }, "Get key ↗")),
       ),
@@ -710,6 +732,20 @@ export function settings(root) {
   const L = c.local;
   const loc = { ollamaUrl: h("input", { type: "text", value: L.ollamaUrl }), ollamaModel: h("input", { type: "text", value: L.ollamaModel }), a1111Url: h("input", { type: "text", value: L.a1111Url }), comfyUrl: h("input", { type: "text", value: L.comfyUrl }), comfyPath: h("input", { type: "text", value: L.comfyPath || "", placeholder: "found by itself if it is in your user folder" }), comfyIdleMinutes: h("select", ...[["0", "Right after the task"], ["5", "After 5 minutes unused"], ["15", "After 15 minutes unused"], ["-1", "Keep it running"]].map(([v, t]) => h("option", { value: v, selected: String(L.comfyIdleMinutes ?? 0) === v }, t))), ffmpegPath: h("input", { type: "text", value: L.ffmpegPath }), comfyWorkflow: h("textarea", { value: L.comfyWorkflow, placeholder: "Paste a ComfyUI workflow exported with “Save (API Format)”. Use {{prompt}}, {{negative}}, {{width}}, {{height}}, {{seed}} as placeholders. Leave empty for the built-in SDXL workflow.", style: { minHeight: "110px", fontFamily: "ui-monospace, monospace", fontSize: "12px" } }) };
   const localStatus = h("span.badge", "not checked");
+  loc.brain = h("select", [["auto", "Auto - Ollama, else ComfyUI"], ["ollama", "Ollama only"], ["comfyui", "ComfyUI only (Qwen3 text model)"]].map(([v, t]) => h("option", { value: v, selected: (L.brain || "auto") === v }, t)));
+  loc.autoBrain = h("select", [["on", "On - install it by itself"], ["off", "Off"]].map(([v, t]) => h("option", { value: v, selected: (L.autoBrain === false ? "off" : "on") === v }, t)));
+  const brainLine = h("div.small.muted", "Checking the brain…");
+  const brainBtn = h("button.btn.sm", { style: { display: "none" }, onclick: (e) => busy(e.currentTarget, async () => { await api("/api/brain/setup", { body: {} }); pollBrain(); }) }, "Set up now");
+  const pollBrain = async () => {
+    try {
+      const b = await api("/api/brain");
+      brainLine.textContent = b.message || (b.comfy ? "Brain setup hasn't run yet." : "No ComfyUI on this PC.");
+      brainLine.className = "small " + (b.state === "ready" ? "ok-text" : b.state === "error" ? "bad-text" : "muted");
+      brainBtn.style.display = ["ready", "installing", "downloading"].includes(b.state) ? "none" : "";
+      if (["installing", "downloading"].includes(b.state) && brainLine.isConnected) setTimeout(pollBrain, 3000);
+    } catch {}
+  };
+  setTimeout(pollBrain, 50);
 
   const D = c.defaults;
   const defs = {
@@ -730,7 +766,7 @@ export function settings(root) {
       await saveKeys();
       const r = await api("/api/config", {
         body: {
-          local: Object.fromEntries(Object.entries(loc).map(([k, el]) => [k, k === "comfyIdleMinutes" ? Number(el.value) : el.value])),
+          local: Object.fromEntries(Object.entries(loc).map(([k, el]) => [k, k === "comfyIdleMinutes" ? Number(el.value) : k === "autoBrain" ? el.value === "on" : el.value])),
           defaults: Object.fromEntries(Object.entries(defs).map(([k, el]) => [k, el.value])),
         },
       });
@@ -774,6 +810,8 @@ export function settings(root) {
         h("div.row.between", h("div.small.muted", "Ollama for text, ComfyUI or Automatic1111/Forge for images and videos. Robin starts ComfyUI and Ollama by itself when you pick them. No install at all? Pick \"Your GPU\" in Studio: it runs in the browser."), h("button.btn.sm", { onclick: (e) => busy(e.currentTarget, async () => { const r = await api("/api/test/local", { body: {} }); localStatus.textContent = r.message; }) }, "Check"), localStatus),
         h("div.grid.cols-2", field("Ollama URL", loc.ollamaUrl), field("Ollama model", loc.ollamaModel), field("Automatic1111 / Forge URL", loc.a1111Url), field("ComfyUI URL", loc.comfyUrl)),
         h("div.grid.cols-2", field("ComfyUI folder", loc.comfyPath, "Robin starts ComfyUI from here, in the background, when you generate locally"), field("Stop ComfyUI", loc.comfyIdleMinutes, "Only a ComfyUI that Robin started. Starting again takes about 20 s.")),
+        h("div.grid.cols-2", field("Local brain", loc.brain, "Text, research and the Agent when no Claude key is connected"), field("Set up the brain by itself", loc.autoBrain, "With ComfyUI on this PC, Robin installs Ollama and the brain model (qwen3:8b, about 5 GB) in the background")),
+        h("div.row", { style: { gap: "10px" } }, brainLine, brainBtn),
         field("ComfyUI workflow (API format)", loc.comfyWorkflow),
         field("ffmpeg path", loc.ffmpegPath, S.ffmpeg ? "✓ found" : "not found - needed to stitch clips"),
       ),

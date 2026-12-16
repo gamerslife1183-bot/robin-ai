@@ -55,7 +55,25 @@ async function ollamaChat(body) {
   }
 }
 
-export async function text({ system, prompt, media = [], json = false, ctx = 8192 }) {
+// Plain text on the local brain: Ollama when it has a model, otherwise ComfyUI's own "Generate Text" node with the
+// Qwen3 text encoder that ships with Z-Image (Settings → Local → Brain picks one for good).
+export async function text(opts) {
+  const pref = cfg().brain || "auto";
+  if (pref === "comfyui") return comfyText(opts);
+  try {
+    return await ollamaText(opts);
+  } catch (e) {
+    if (pref === "ollama") throw e;
+    try {
+      return await comfyText(opts);
+    } catch (e2) {
+      if (/no text model/i.test(e2.message)) throw e;
+      throw e2;
+    }
+  }
+}
+
+async function ollamaText({ system, prompt, media = [], json = false, ctx = 8192 }) {
   const images = media.filter((m) => m.mime.startsWith("image/")).map((m) => m.base64);
   const model = await pickModel();
   const res = await ollamaChat({
@@ -181,18 +199,70 @@ async function autoWorkflow(base) {
   throw new Error("ComfyUI is running but has no image model Robin can use. Add Z-Image Turbo (diffusion model + qwen_3_4b text encoder + ae VAE) or any SDXL checkpoint in ComfyUI/models/checkpoints, or paste your own workflow in Settings → Local.");
 }
 
-export async function comfy(opts) {
-  const base = trim(cfg().comfyUrl);
+// The ComfyUI to use: the one in Settings, the Comfy Desktop app's if it's open, or one Robin starts hidden.
+async function comfyBase(onProgress) {
+  const want = trim(cfg().comfyUrl);
+  const got = await ensureComfy(want, { configuredPath: cfg().comfyPath, onProgress });
+  if (got === "") throw new Error(`ComfyUI isn't running on this PC (looked at ${want}). ${HOW_TO_START.ComfyUI}`);
+  return trim(got || want);
+}
+async function withComfy(onProgress, fn) {
+  const base = await comfyBase(onProgress);
   const release = holdComfy(base, cfg().comfyIdleMinutes ?? 0);
   try {
-    return await comfyRun(base, opts);
+    return await fn(base);
   } finally {
     release();
   }
 }
 
-async function comfyRun(base, { prompt, aspect = "9:16", negative = "blurry, lowres, watermark, text", onProgress = () => {} }) {
-  await ensureComfy(base, { configuredPath: cfg().comfyPath, onProgress });
+export const comfy = (opts) => withComfy(opts.onProgress, (base) => comfyRun(base, opts));
+
+// Send a picture to ComfyUI's input folder; returns the name to use in LoadImage.
+async function comfyUpload(base, file) {
+  const fd = new FormData();
+  const ext = (file.mime || "image/png").split("/")[1] || "png";
+  fd.append("image", new Blob([file.buffer], { type: file.mime || "image/png" }), `robin-ref-${Date.now()}.${ext}`);
+  fd.append("overwrite", "true");
+  const r = await fetchJson(`${base}/upload/image`, { method: "POST", body: fd }, "ComfyUI upload");
+  return r.subfolder ? `${r.subfolder}/${r.name}` : r.name;
+}
+
+// Runs a ComfyUI graph and returns { outputs } of the finished job.
+async function comfyQueue(base, graph, label, onProgress = () => {}) {
+  const { prompt_id } = await reach("ComfyUI", base, () => fetchJson(`${base}/prompt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: graph }) }, "ComfyUI"));
+  const started = Date.now();
+  for (;;) {
+    await sleep(1500);
+    const entry = (await fetchJson(`${base}/history/${prompt_id}`, {}, "ComfyUI history"))[prompt_id];
+    if (entry?.status?.status_str === "error") {
+      const msg = (entry.status.messages || []).find((m) => m[0] === "execution_error")?.[1]?.exception_message;
+      throw new Error(`ComfyUI couldn't finish (${label})${msg ? `: ${String(msg).trim().slice(0, 200)}` : "."}`);
+    }
+    if (entry?.outputs && Object.keys(entry.outputs).length) return entry;
+    onProgress(Math.min(90, (Date.now() - started) / 1000), "ComfyUI is working…");
+    if (Date.now() - started > 15 * 60 * 1000) throw new Error("ComfyUI timed out.");
+  }
+}
+
+// ComfyUI as the brain: its "Generate Text" node runs the Qwen3 text encoder as a chat model.
+export async function comfyText({ system, prompt, json = false, maxTokens = 1500 }) {
+  return withComfy(() => {}, async (base) => {
+    const te = await fetchJson(`${base}/models/text_encoders`, {}, "ComfyUI").catch(() => []);
+    const clip = te.find((f) => /qwen[-_ ]?3[-_ ]?(8|4)b/i.test(f));
+    if (!clip) throw new Error("ComfyUI has no text model for the brain (looked for a qwen_3_4b or qwen_3_8b text encoder).");
+    const ask = `${system ? `${system}\n\n` : ""}${prompt}${json ? "\n\nReply with valid JSON only." : ""}`;
+    const graph = {
+      1: { class_type: "CLIPLoader", inputs: { clip_name: clip, type: "lumina2" } },
+      2: { class_type: "TextGenerateV2", inputs: { clip: ["1", 0], prompt: ask, max_length: maxTokens, thinking: false, sampling_mode: "on", "sampling_mode.temperature": 0.7, "sampling_mode.top_k": 64, "sampling_mode.top_p": 0.95, "sampling_mode.min_p": 0.05, "sampling_mode.repetition_penalty": 1.05, "sampling_mode.presence_penalty": 0, "sampling_mode.seed": Math.floor(Math.random() * 1e9) } },
+      3: { class_type: "PreviewAny", inputs: { source: ["2", 0] } },
+    };
+    const entry = await comfyQueue(base, graph, "text");
+    return stripThink(Object.values(entry.outputs).flatMap((o) => o.text || []).join("\n"));
+  });
+}
+
+async function comfyRun(base, { prompt, aspect = "9:16", negative = "blurry, lowres, watermark, text", refs = [], onProgress = () => {} }) {
   const { w, h } = ASPECTS[aspect] || ASPECTS["9:16"];
   let wf;
   let label = "your workflow";
@@ -207,24 +277,21 @@ async function comfyRun(base, { prompt, aspect = "9:16", negative = "blurry, low
   }
   onProgress(3, `ComfyUI · ${label}`);
   const graph = fill(wf, { prompt, negative, width: Math.round(w / 64) * 64, height: Math.round(h / 64) * 64, seed: Math.floor(Math.random() * 1e15) });
-  const { prompt_id } = await reach("ComfyUI", base, () => fetchJson(`${base}/prompt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: graph }) }, "ComfyUI"));
-  const started = Date.now();
-  for (;;) {
-    await sleep(2000);
-    const hist = await fetchJson(`${base}/history/${prompt_id}`, {}, "ComfyUI history");
-    const entry = hist[prompt_id];
-    if (entry?.status?.status_str === "error") {
-      const msg = (entry.status.messages || []).find((m) => m[0] === "execution_error")?.[1]?.exception_message;
-      throw new Error(`ComfyUI couldn't finish (${label})${msg ? `: ${String(msg).trim().slice(0, 200)}` : " - check the ComfyUI window."}`);
-    }
-    if (entry?.outputs && Object.keys(entry.outputs).length) {
-      const files = [];
-      for (const out of Object.values(entry.outputs)) for (const f of [...(out.images || []), ...(out.gifs || []), ...(out.videos || [])]) files.push(f);
-      return Promise.all(files.map((f) => fetchBuffer(`${base}/view?filename=${encodeURIComponent(f.filename)}&subfolder=${encodeURIComponent(f.subfolder || "")}&type=${f.type || "output"}`)));
-    }
-    onProgress(Math.min(90, (Date.now() - started) / 1000), "ComfyUI is working…");
-    if (Date.now() - started > 15 * 60 * 1000) throw new Error("ComfyUI timed out.");
+  // With a reference picture (edits), start from it instead of noise so the result keeps its look.
+  const ref = refs.find((r) => r?.mime?.startsWith("image/"));
+  if (ref && graph["7"]?.class_type === "EmptySD3LatentImage" && graph["8"]?.class_type === "KSampler") {
+    const name = await comfyUpload(base, ref);
+    graph.r1 = { class_type: "LoadImage", inputs: { image: name } };
+    graph.r2 = { class_type: "ImageScale", inputs: { image: ["r1", 0], upscale_method: "lanczos", width: graph["7"].inputs.width, height: graph["7"].inputs.height, crop: "center" } };
+    graph.r3 = { class_type: "VAEEncode", inputs: { pixels: ["r2", 0], vae: ["3", 0] } };
+    graph["8"].inputs.latent_image = ["r3", 0];
+    graph["8"].inputs.denoise = 0.85;
+    delete graph["7"];
   }
+  const entry = await comfyQueue(base, graph, label, onProgress);
+  const files = [];
+  for (const out of Object.values(entry.outputs)) for (const f of [...(out.images || []), ...(out.gifs || []), ...(out.videos || [])]) files.push(f);
+  return Promise.all(files.map((f) => fetchBuffer(`${base}/view?filename=${encodeURIComponent(f.filename)}&subfolder=${encodeURIComponent(f.subfolder || "")}&type=${f.type || "output"}`)));
 }
 
 export async function test() {

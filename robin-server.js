@@ -14,6 +14,8 @@ import * as R from "./lib/research.js";
 import * as Y from "./lib/extras2.js";
 import { startJob } from "./lib/engine.js";
 import { DEFAULT_COMFY_WORKFLOW } from "./providers/local.js";
+import { brain, setupBrain } from "./lib/brain.js";
+import { findComfyDesktop, hasComfy } from "./lib/launcher.js";
 import { SERVER_MODE, PUBLIC_URL, MCP_TOKEN, SETUP_CODE, currentUser, requireAdmin, authRoute, accountRoute, mcpAllowed, mediaAllowed, originOk, cors, HOSTED_ORIGINS, needsSetupNow } from "./lib/auth.js";
 
 const PORT = Number(process.env.PORT) || 4477;
@@ -118,6 +120,14 @@ route("POST", "/api/config", ({ body, user }) => {
   if (patch.keys) for (const [k, v] of Object.entries(patch.keys)) if (typeof v === "string" && v.startsWith("••••")) delete patch.keys[k];
   setConfig(patch);
   return { config: publicConfig() };
+});
+
+// Local brain status (Settings → Local) and a button to set it up now.
+route("GET", "/api/brain", async () => ({ ...brain, comfy: hasComfy(), comfyDesktop: !!findComfyDesktop() }));
+route("POST", "/api/brain/setup", async ({ user }) => {
+  requireAdmin(user);
+  setupBrain({ force: true });
+  return { ...brain };
 });
 
 route("POST", "/api/test/:provider", async ({ params, user }) => {
@@ -440,6 +450,7 @@ server.listen(PORT, HOST, () => {
   if (needsSetupNow()) console.log(SERVER_MODE ? `  First run: open the link above and create the owner account. Setup code: ${SETUP_CODE}\n` : "  First run: open the link above and create your Robin account.\n");
   if (HOSTED_ORIGINS.length) console.log(`  Online interface allowed: ${HOSTED_ORIGINS.join(", ")} (generation still runs here)\n`);
   if (!Object.values(getConfig().keys).some(Boolean)) console.log("  First run: open Settings in the app and paste your API keys.\n");
+  setupBrain().then(() => brain.state !== "skipped" && brain.state !== "off" && console.log(`  Brain: ${brain.message}\n`));
   const c = cloudStatus();
   if (c.enabled) console.log(`  Firebase backup: on (project ${c.project})${c.restored.length ? `, restored ${c.restored.join(", ")}` : ""}${c.lastError ? ` - problem: ${c.lastError}` : ""}\n`);
   else console.log(process.env.ROBIN_FIREBASE === "off" ? "  Firebase backup: off (ROBIN_FIREBASE=off)\n" : `  Firebase backup: off (no key file in ${c.keyDir})\n`);

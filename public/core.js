@@ -448,7 +448,12 @@ const PROVIDER_NAMES = { anthropic: "Claude (Anthropic)", google: "Google", open
 export function modelSelect(kind, value, filter = () => true, { allowDefault = true } = {}) {
   const list = (S.models[kind] || []).filter(filter);
   const sel = h("select");
-  if (allowDefault) sel.append(h("option", { value: "" }, `Default (${(S.config.defaults?.[kind === "image" ? "image" : kind] || "").split(":").pop() || "auto"})`));
+  if (allowDefault) {
+    const d = S.config.defaults?.[kind] || "";
+    // Nothing connected for the default image model: Robin makes images with ComfyUI on this PC.
+    const shown = kind === "image" && d && !keyOk(d.split(":")[0]) ? "ComfyUI on this PC" : d.split(":").pop() || "auto";
+    sel.append(h("option", { value: "" }, `Default (${shown})`));
+  }
   const groups = {};
   for (const m of list) (groups[m.provider] ||= []).push(m);
   for (const [p, ms] of Object.entries(groups)) sel.append(h("optgroup", { label: PROVIDER_NAMES[p] || p }, ms.map((m) => h("option", { value: m.id, selected: m.id === value }, m.name + (modelKeyOk(m) ? "" : "  · needs key")))));
@@ -474,7 +479,7 @@ export function keyOk(provider) {
 // Brain features (research, scripts, agent) run on Claude when there's a key, otherwise on the local model.
 export function brainBadge() {
   const local = !S.config.keys?.anthropic || (S.config.defaults?.llm || "").startsWith("local:");
-  return local ? h("div.badge", { title: "Runs on your own PC with Ollama (Settings → Local). Add a Claude key to use Claude instead.", style: { alignSelf: "flex-start", width: "fit-content", marginBottom: "10px" } }, "Runs on your local model (Ollama)") : null;
+  return local ? h("div.badge", { title: "Runs on your own PC: Ollama, or ComfyUI's Qwen3 text model (Settings → Local). Add a Claude key to use Claude instead.", style: { alignSelf: "flex-start", width: "fit-content", marginBottom: "10px" } }, "Runs on your local model (free)") : null;
 }
 // A Vertex AI key covers Google's Gemini models only; Imagen and Veo need the AI Studio key.
 export function modelKeyOk(m) {
