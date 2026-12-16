@@ -73,7 +73,10 @@ export async function text(opts) {
   }
 }
 
-async function ollamaText({ system, prompt, media = [], json = false, ctx = 8192 }) {
+// Text window sized to the request: a short job (Enhance, captions) keeps the model small enough to stay on the
+// graphics card, which is many times faster than spilling onto the processor.
+const fitCtx = (chars, max = 16384) => Math.min(max, Math.max(4096, Math.ceil((chars / 3 + 2048) / 1024) * 1024));
+async function ollamaText({ system = "", prompt = "", media = [], json = false, ctx = 16384, maxTokens }) {
   const images = media.filter((m) => m.mime.startsWith("image/")).map((m) => m.base64);
   const model = await pickModel();
   const res = await ollamaChat({
@@ -81,7 +84,7 @@ async function ollamaText({ system, prompt, media = [], json = false, ctx = 8192
     stream: false,
     think: false,
     ...(json ? { format: "json" } : {}),
-    options: { num_ctx: ctx },
+    options: { num_ctx: fitCtx(system.length + prompt.length + (maxTokens || 1024) * 3, ctx), ...(maxTokens ? { num_predict: maxTokens } : {}) },
     messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt, ...(images.length ? { images } : {}) }],
   });
   return stripThink(res.message?.content);
