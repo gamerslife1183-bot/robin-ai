@@ -8,7 +8,7 @@ const trim = (u) => (u || "").replace(/\/+$/, "");
 
 const HOW_TO_START = {
   Automatic1111: "Install and start Automatic1111 or Forge with the --api flag, or pick the ComfyUI (local) model if you use ComfyUI.",
-  ComfyUI: "Robin starts ComfyUI by itself when it finds it in your user folder (ComfyUI or ComfyUI_windows_portable). If yours is elsewhere, put its folder in Settings → Local → ComfyUI folder, or start it yourself. No ComfyUI? Pick \"Your GPU\" in the model list instead: it runs in the browser with nothing to install.",
+  ComfyUI: "Robin starts ComfyUI by itself when it finds it in your user folder (ComfyUI or ComfyUI_windows_portable). If yours is elsewhere, put its folder in Settings → Local → ComfyUI folder, or start it yourself. No ComfyUI yet? Install Comfy Desktop from comfy.org, then generate again.",
   Ollama: "Install Ollama from ollama.com, then in a terminal run: ollama pull qwen3:8b",
 };
 

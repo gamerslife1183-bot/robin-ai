@@ -2,7 +2,6 @@ import { S, api, h, refreshState, track, toast, keyOk, icon, HOSTED, BASE, copyB
 import * as V1 from "./views.js";
 import * as V2 from "./views2.js";
 import * as V3 from "./views3.js";
-import { gpuPage } from "./gpu-ui.js";
 import { installSelects } from "./select-ui.js";
 
 installSelects(); // Robin-styled dropdowns everywhere
@@ -270,7 +269,7 @@ async function boot() {
 }
 
 // Online interface without the Robin app running: sign-in comes first. It waits for the app and opens
-// the normal sign-in once it starts. "Skip for now" makes images in the browser on the visitor's GPU.
+// the normal sign-in once it starts.
 const SKIP_KEY = "robinSkipSignIn";
 const findRobin = async () => {
   try {
@@ -281,36 +280,8 @@ const findRobin = async () => {
   }
 };
 function notRunning() {
-  if (sessionStorage.getItem(SKIP_KEY)) return gpuOnly();
-  connectScreen({ findRobin, onSkip: () => { sessionStorage.setItem(SKIP_KEY, "1"); gpuOnly(); } });
-}
-function gpuOnly() {
-  const win = 'irm https://raw.githubusercontent.com/gamerslife1183-bot/robin-ai/main/install.ps1 | iex';
-  const mac = 'curl -fsSL https://raw.githubusercontent.com/gamerslife1183-bot/robin-ai/main/install.sh | bash';
-  const code = (t) => h("pre.prompt-box", { style: { margin: 0, fontSize: "12.5px", whiteSpace: "pre-wrap", color: "var(--text)" } }, t);
-  const status = h("span.badge", "not running");
-  const openBtn = h("button.btn.primary", { style: { display: "none" }, onclick: () => { sessionStorage.removeItem(SKIP_KEY); location.reload(); } }, "Sign in to the full studio");
-  const install = h("div.card.stack", { style: { marginTop: "18px" } },
-    h("div.row.between", h("h2", { style: { margin: 0 } }, "Want videos, the Robin agent and every tool?"), h("div.row", status, openBtn)),
-    h("div.small.muted", `Install the free Robin app once. It also runs on your PC with your own keys, and this page connects to it by itself (looking at ${BASE}).`),
-    h("div.grid.cols-2",
-      h("div.stack", h("div.small", h("b", "Windows"), " (PowerShell)"), code(win), h("div.row", copyBtn(win, "Copy"))),
-      h("div.stack", h("div.small", h("b", "macOS / Linux"), " (Terminal)"), code(mac), h("div.row", copyBtn(mac, "Copy"))),
-    ),
-    h("div.small.muted", "If your browser asks to let this site access devices on your local network, choose Allow: that's how it reaches the Robin app."),
-  );
-  const back = h("div.row", { style: { marginBottom: "6px" } },
-    h("button.btn.sm.ghost", { onclick: () => { sessionStorage.removeItem(SKIP_KEY); notRunning(); } }, "← Sign in instead"));
-  document.getElementById("crumbs").textContent = "Your GPU";
-  document.getElementById("view").replaceChildren(gpuPage({ installCard: install, topBar: back }));
-  const look = async () => {
-    if (await findRobin()) {
-      status.className = "badge ok";
-      status.textContent = "Robin app found";
-      openBtn.style.display = "";
-    } else setTimeout(look, 4000);
-  };
-  setTimeout(look, 4000);
+  sessionStorage.removeItem(SKIP_KEY); // the old "make images on this device's GPU" skip is gone
+  connectScreen({ findRobin });
 }
 
 boot().catch((e) => {

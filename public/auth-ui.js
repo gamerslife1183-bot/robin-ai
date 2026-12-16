@@ -58,7 +58,7 @@ function shell(...kids) {
       "div.auth-side",
       h("img", { src: "logo.svg", width: 64, height: 64, alt: "" }),
       h("h2", "Make ads that look real."),
-      h("p", "Scripts, actors, product shots and videos with Claude, Gemini, Veo, Kling and your own GPU, in one studio."),
+      h("p", "Scripts, actors, product shots and videos with Claude, Gemini, Veo, Kling and ComfyUI on your own PC, in one studio."),
       h("ul", h("li", "Your keys stay on your machine"), h("li", "Invite your team with their Google account"), h("li", "Every image and video in one library")),
     ),
     h("div.auth-main", h("div.auth-card", ...kids)),
@@ -71,8 +71,7 @@ function shell(...kids) {
 
 // Online page, but Robin isn't running on this computer (yet): sign-in comes first.
 // Signing in needs the Robin app, so this waits for it and opens the normal sign-in when it appears.
-// Making images on this device's GPU is offered as "skip for now".
-export function connectScreen({ onSkip, findRobin }) {
+export function connectScreen({ findRobin }) {
   const win = "irm https://raw.githubusercontent.com/gamerslife1183-bot/robin-ai/main/install.ps1 | iex";
   const mac = "curl -fsSL https://raw.githubusercontent.com/gamerslife1183-bot/robin-ai/main/install.sh | bash";
   const code = (t) => h("pre.auth-code", t);
@@ -95,9 +94,6 @@ export function connectScreen({ onSkip, findRobin }) {
       h("div.small", h("b", "Windows"), " (PowerShell)"), code(win), h("div.row", copyBtn(win, "Copy")),
       h("div.small", h("b", "Mac / Linux"), " (Terminal)"), code(mac), h("div.row", copyBtn(mac, "Copy")),
     ),
-    h("div.auth-or", h("span", "or")),
-    h("button.btn.block", { onclick: () => { root.remove(); onSkip(); } }, "Skip for now - make images on this device's GPU"),
-    h("div.auth-foot", "Free and private: the picture is made in your browser. Videos, the agent and saving to your studio need sign-in."),
     h("div.auth-foot.auth-legal", h("a", { href: "privacy.html", target: "_blank", rel: "noopener" }, "Privacy"), " · ", h("a", { href: "terms.html", target: "_blank", rel: "noopener" }, "Terms")),
   );
   // Chrome/Edge ask before a website may reach apps on this computer. If that was blocked, say how to undo it.

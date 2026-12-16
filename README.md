@@ -15,19 +15,7 @@ Robin.ai runs on your own PC. It brings several AI providers into one studio for
 | **fal.ai** | Kling, Seedance, Wan, Hailuo, FLUX, Seedream, lip-sync and talking avatars |
 | **Replicate** | Any public model: type `replicate:owner/name` as a custom model |
 | **ElevenLabs** | Premium voices for lip-sync talking actors |
-| **Your GPU (browser)** | Images made right in the browser on your own graphics card with WebGPU. No install, no keys, free and private. |
 | **Local** | Ollama (text), Automatic1111/Forge and ComfyUI (images, or video workflows). These are free and run on your own computer. Robin starts ComfyUI and Ollama by itself when you pick them. |
-
-## Make images on your GPU: nothing to install
-
-Open **https://gamerslife1183-bot.github.io/robin-ai/** in Chrome or Edge on a computer with a graphics card, type a prompt and click **Generate on my GPU**. The image model runs inside the browser on your graphics card (WebGPU), so your prompts and pictures never leave your computer.
-
-- The first time, the browser downloads the model once (about 2 GB) and keeps it. After that it starts in a few seconds, offline too.
-- About 5 to 30 seconds per picture, depending on your graphics card. 6 GB of graphics memory or more is best. Close games or other AI apps if it runs out of memory.
-- Model: LCM-Dreamshaper v7 (MIT) with the Stable Diffusion 1.5 picture decoder (CreativeML OpenRAIL-M). Commercial use is allowed; the OpenRAIL-M use rules apply (nothing illegal, no harming minors, no non-consensual images of real people).
-- In the full app this is the **Your GPU** choice in Studio's model list, and pictures go to your Library.
-
-Videos, the Robin agent and the other tools need the Robin app below.
 
 ## Use it online
 
@@ -70,7 +58,7 @@ Next time, open it with the **Robin.ai** desktop shortcut (Windows) or `~/Robin.
 Robin first asks you to **create your account** (name, email, password). You become the owner. Then open **Settings**, paste the API keys you have, and press **Test** for each one. You don't need every key: Robin uses whatever you connect.
 - The fastest full setup is **Anthropic + Google**: Claude writes, Nano Banana makes the images and Veo makes talking videos with voice.
 - Add **fal.ai** for Kling, Seedance and lip-sync.
-- For **fully offline, free** generation, pick **Your GPU** (runs in the browser), or install Ollama or ComfyUI and pick the *Local* models. Robin starts ComfyUI by itself when it finds it in your user folder (`ComfyUI` or `ComfyUI_windows_portable`); for any other place, set *Settings → Local → ComfyUI folder*.
+- For **fully offline, free** generation, install ComfyUI (Comfy Desktop from comfy.org works) and Ollama, and pick the *Local* models. Robin starts ComfyUI by itself when it finds it in your user folder (`ComfyUI` or `ComfyUI_windows_portable`); for any other place, set *Settings → Local → ComfyUI folder*.
 
 Your keys stay in `data/config.json` on your PC. Robin sends each one only to that provider's own API.
 
