@@ -34,9 +34,9 @@ function refresh(sel) {
   btn.disabled = sel.disabled;
 }
 
-function choose(sel, value) {
-  if (NATIVE.get.call(sel) !== value) {
-    NATIVE.set.call(sel, value);
+function choose(sel, o) {
+  if (NATIVE_INDEX.get.call(sel) !== o.index) {
+    NATIVE_INDEX.set.call(sel, o.index);
     sel.dispatchEvent(new Event("input", { bubbles: true }));
     sel.dispatchEvent(new Event("change", { bubbles: true }));
   }
@@ -71,18 +71,19 @@ function openMenu(sel, btn) {
   const list = el("div", "rsel-list");
   menu.append(list);
   const rows = [];
-  const cur = NATIVE.get.call(sel);
+  const curIndex = NATIVE_INDEX.get.call(sel);
   const addOption = (o, into) => {
     const { label: text, tag } = split(o.textContent.trim());
-    const row = el("div", "rsel-opt" + (o.value === cur ? " on" : "") + (tag ? " locked" : "") + (o.disabled ? " disabled" : ""));
+    const on = o.index === curIndex;
+    const row = el("div", "rsel-opt" + (on ? " on" : "") + (tag ? " locked" : "") + (o.disabled ? " disabled" : ""));
     row.setAttribute("role", "option");
     row.dataset.value = o.value;
-    row.append(el("span", "rsel-check", o.value === cur ? "✓" : ""), el("span", "rsel-name", text));
+    row.append(el("span", "rsel-check", on ? "✓" : ""), el("span", "rsel-name", text));
     if (tag) row.append(el("span", "rsel-badge", tag));
     if (!o.disabled)
       row.addEventListener("click", () => {
         closeMenu();
-        choose(sel, o.value);
+        choose(sel, o);
         btn.focus();
       });
     row.addEventListener("pointermove", () => setActive(rows.indexOf(row)));
