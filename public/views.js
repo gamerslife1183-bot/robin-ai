@@ -106,11 +106,27 @@ export function agent(root) {
   const attachRow = h("div.attach-row");
   const sendBtn = h("button.btn.primary", "Send ➜");
 
-  const renderAttach = () => attachRow.replaceChildren(...attachments.map((m) => h("div.att", m.kind === "image" ? h("img", { src: m.url }) : h("span.badge", m.kind), h("button", { onclick: () => ((attachments = attachments.filter((x) => x !== m)), renderAttach()) }, "✕"))));
-  const avatar = () => h("div.av", h("img", { src: "/logo.svg", width: 30, height: 30 }));
+  const renderAttach = () => attachRow.replaceChildren(...attachments.map((m) => h("div.att", m.kind === "image" ? h("img", { src: m.url }) : m.kind === "video" ? h("video", { src: m.url, muted: true, preload: "metadata" }) : h("span.badge", m.kind), h("button", { onclick: () => ((attachments = attachments.filter((x) => x !== m)), renderAttach()) }, "✕"))));
+  const avatar = () => h("div.av", h("img", { src: "logo.svg", width: 32, height: 32, alt: "Robin" }));
+  const attach = async (kind = "any") => {
+    const m = await pickMedia({ kind, title: kind === "video" ? "Attach the ad video" : undefined });
+    if (m && !attachments.some((x) => x.id === m.id)) attachments.push(m);
+    renderAttach();
+    ta.focus();
+  };
+  // Claude when there's a key, otherwise the free model on this PC
+  const brainName = () => {
+    const d = S.config.defaults?.llm || "";
+    const [p, ...rest] = d.split(":");
+    return !d || p === "local" || !keyOk(p) ? "local AI on this PC" : rest.join(":") || d;
+  };
+  const userMedia = (d) => d.media.map((id, i) => {
+    const src = mediaUrl(`/media/${id}`);
+    return (d.mediaKinds?.[i] || "image") === "video" ? h("video", { src, muted: true, controls: true, preload: "metadata" }) : h("img", { src, onerror: (e) => e.target.remove() });
+  });
 
   const renderMsg = (d) => {
-    if (d.role === "user") return h("div.msg.user", d.text, d.media?.length ? h("div.msg-media", d.media.map((id) => h("img", { src: mediaUrl(`/media/${id}`), onerror: (e) => e.target.remove() }))) : null);
+    if (d.role === "user") return h("div.msg.user", d.text, d.media?.length ? h("div.msg-media", userMedia(d)) : null);
     const body = h("div.body", { html: md(d.text) });
     if (d.tools?.length) body.prepend(h("div.tools", d.tools.map((t) => h("span.badge", { class: t.ok ? "accent" : "bad", title: JSON.stringify(t.input).slice(0, 400) }, `⚙ ${t.tool}`))));
     if (d.jobs?.length) {
@@ -144,7 +160,7 @@ export function agent(root) {
         "div.body",
         { html: md("Hey, I'm **Robin** - your UGC creative director. Tell me the product and the goal, and I'll write hooks and scripts, cast actors, generate images and start videos for you.\n\nTry:\n- *Write 5 hooks for my skincare serum and make an image for the best one*\n- *Take the attached product photo and make 3 product-in-hand shots, then animate the best one*\n- *Make a 20s talking-actor video of a fitness girl reviewing my protein powder*") },
         h("div.label", { style: { marginTop: "12px" } }, "Or start from a format"),
-        h("div.chips", ...VIDEO_FORMATS.map((f) => h("span.chip", { title: f.blurb, onclick: () => ((ta.value = f.brief), ta.focus()) }, f.name)), h("a.chip", { href: "#/formats" }, "All formats →")),
+        h("div.chips", ...VIDEO_FORMATS.map((f) => h("span.chip", { title: f.blurb, onclick: () => { ta.value = f.brief; ta.focus(); if (f.attach && !attachments.some((m) => m.kind === f.attach)) attach(f.attach); } }, f.name)), h("a.chip", { href: "#/formats" }, "All formats →")),
       ),
     );
 
@@ -163,8 +179,9 @@ export function agent(root) {
     const text = ta.value.trim();
     if (!text && !attachments.length) return;
     const mediaIds = attachments.map((m) => m.id);
-    thread.append(renderMsg({ role: "user", text, media: mediaIds }));
-    const typing = h("div.msg.assistant", avatar(), h("div.typing", h("i"), h("i"), h("i")));
+    const hasVideo = attachments.some((m) => m.kind === "video");
+    thread.append(renderMsg({ role: "user", text, media: mediaIds, mediaKinds: attachments.map((m) => m.kind) }));
+    const typing = h("div.msg.assistant", avatar(), h("div.stack", { style: { gap: "6px" } }, h("div.typing", h("i"), h("i"), h("i")), hasVideo ? h("span.small.muted", "Watching your video first - this takes about a minute…") : null));
     thread.append(typing);
     thread.scrollTop = thread.scrollHeight;
     ta.value = "";
@@ -187,6 +204,20 @@ export function agent(root) {
   };
   sendBtn.onclick = send;
   ta.addEventListener("keydown", (e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && send());
+  // paste a copied picture or video straight into the message
+  ta.addEventListener("paste", async (e) => {
+    const files = [...(e.clipboardData?.files || [])].filter((f) => /^(image|video)\//.test(f.type));
+    if (!files.length) return;
+    e.preventDefault();
+    for (const f of files) {
+      try {
+        attachments.push(await uploadFile(f));
+        renderAttach();
+      } catch (err) {
+        toast(err.message, "bad");
+      }
+    }
+  });
 
   root.append(
     h(
@@ -198,7 +229,7 @@ export function agent(root) {
         h(
           "div.chat-compose",
           attachRow,
-          h("div.composer", { style: { padding: "8px" } }, ta, h("div.row.between", h("button.btn.ghost.sm", { onclick: async () => { attachments.push(await pickMedia({ kind: "any" })); renderAttach(); } }, "📎 Attach"), h("div.row", h("span.small.muted", `Brain: ${(S.config.defaults?.llm || "").split(":")[1] || ""}`), sendBtn))),
+          h("div.composer", { style: { padding: "8px" } }, ta, h("div.row.between", h("button.btn.ghost.sm", { onclick: () => attach("any") }, "📎 Attach"), h("div.row", h("span.small.muted", `Brain: ${brainName()}`), sendBtn))),
         ),
       ),
     ),
