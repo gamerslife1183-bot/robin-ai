@@ -49,7 +49,8 @@ Remove-Item $tmp -Recurse -Force
 
 Say "Installing packages"
 Push-Location $Dir
-npm ci --omit=dev --no-audit --no-fund
+# npm.cmd, not npm: plain "npm" runs npm.ps1, which Windows blocks while running scripts is disabled.
+npm.cmd ci --omit=dev --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "npm install failed." }
 Pop-Location
 
