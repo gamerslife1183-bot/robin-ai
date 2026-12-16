@@ -452,7 +452,9 @@ export function modelSelect(kind, value, filter = () => true, { allowDefault = t
     const d = S.config.defaults?.[kind] || "";
     // Nothing connected for the default image model: Robin makes images with ComfyUI on this PC.
     const local = kind === "image" && d && !keyOk(d.split(":")[0]);
-    const shown = local ? "ComfyUI on this PC" : d.split(":").pop() || "auto";
+    // No key for the default text model: the server writes with the local brain (Ollama) instead.
+    const localText = kind === "llm" && (!d || !keyOk(d.split(":")[0]));
+    const shown = local ? "ComfyUI on this PC" : localText ? "local AI on this PC" : d.split(":").pop() || "auto";
     // When the default needs a key that isn't set, "Default" sends ComfyUI by name, so it also works with an older Robin.
     sel.append(h("option", { value: local ? "local:comfyui" : "", selected: !value }, `Default (${shown})`));
   }

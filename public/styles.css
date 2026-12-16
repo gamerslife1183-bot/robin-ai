@@ -499,3 +499,33 @@ select.rsel-native { display: none !important; }
 .rsel-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .rsel-badge { font-size: 10.5px; padding: 2px 7px; border-radius: 20px; background: rgba(255, 255, 255, .06); color: var(--dim); }
 .rsel-opt.active .rsel-badge { background: rgba(255, 107, 61, .14); color: var(--accent2); }
+
+/* ---- Flows canvas: an endless stage you pan and zoom ---- */
+.canvas-board { overflow: hidden; height: min(74vh, 860px); min-height: 560px; max-height: none; cursor: grab; outline: none; touch-action: none; }
+.canvas-board.panning, .canvas-board.panning * { cursor: grabbing !important; user-select: none !important; }
+.canvas-board.space { cursor: grab; }
+.canvas-board.space .node { pointer-events: none; }
+.canvas-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.canvas-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; min-width: 0; min-height: 0; }
+.canvas-wires { position: absolute; left: 0; top: 0; inset: auto; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.canvas-wires g { cursor: pointer; }
+.canvas-wires path.hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; }
+.canvas-wires path.line { fill: none; stroke: #8a8a92; stroke-width: 2; pointer-events: none; }
+.canvas-wires g:hover path.line { stroke: var(--bad); stroke-width: 3; }
+.node { cursor: default; }
+.node.selected { box-shadow: 0 0 0 2px #FE6D2C, 0 12px 30px -16px rgba(0,0,0,.8); }
+.node.selected.done, .node.selected.running, .node.selected.failed { outline: 2px solid #FE6D2C; outline-offset: 3px; }
+.canvas-empty, .canvas-help { pointer-events: none; }
+.canvas-help { position: absolute; left: 14px; bottom: 12px; font-size: 11.5px; color: var(--dim); background: rgba(24,24,27,.85); padding: 5px 9px; border-radius: 8px; }
+.canvas-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: #232326; box-shadow: inset 0 0 0 1px var(--line2), 0 8px 20px -10px rgba(0,0,0,.8); cursor: default; }
+.canvas-zoom button { border: 0; background: transparent; color: var(--text); min-width: 30px; height: 28px; padding: 0 8px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.canvas-zoom button:hover { background: #2f2f34; }
+.canvas-zoom .canvas-zoom-pct { min-width: 54px; color: var(--dim); font-weight: 500; font-size: 12px; }
+.canvas-results { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.canvas-results.many { grid-template-columns: 1fr 1fr; }
+.canvas-results.stale { opacity: .55; }
+.canvas-results .canvas-thumb { width: 100%; height: auto; aspect-ratio: auto; max-height: 300px; }
+.canvas-results .canvas-thumb img, .canvas-results .canvas-thumb video { height: auto; max-height: 300px; object-fit: contain; background: #18181b; }
+.canvas-results.many .canvas-thumb img, .canvas-results.many .canvas-thumb video { height: 130px; object-fit: cover; }
+.node-run { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
+.node-run .spin-sm { border-color: rgba(255,255,255,.18); border-top-color: #FE6D2C; }

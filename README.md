@@ -9,7 +9,7 @@ Robin.ai runs on your own PC. It brings several AI providers into one studio for
 | **Claude (Anthropic)** | The brain: the Robin agent, scripts, hooks, CopyLab remakes and prompt enhancing |
 | **Google Gemini API** | Nano Banana and Imagen 4 images, Veo 3 / 3.1 videos with voice, and video analysis |
 | **Google Vertex AI** (optional) | Gemini text and Nano Banana images billed to your Google Cloud account. A Vertex API key covers Gemini models only, so Imagen and Veo still use the Gemini API key |
-| **Local brain (Ollama)** | No Claude key? The agent, research, scripts and hooks run on a local open model (default `qwen3:8b`: `ollama pull qwen3:8b`). Add a free **Tavily** (or Brave) key for live web results |
+| **Local brain (Ollama)** | No Claude key? The agent, research, scripts and hooks run on a local open model (default `qwen3:8b`: `ollama pull qwen3:8b`). Add `ollama pull qwen3-vl:8b-instruct` (about 6 GB) and Robin looks at your reference pictures first, so local images follow your product (its printed words and colours) and person. Add a free **Tavily** (or Brave) key for live web results |
 | **No keys? Free by default** | With nothing connected, images are made with ComfyUI on your PC (Comfy Desktop is found and started by itself, sharing the models of any other ComfyUI), and with ComfyUI present Robin installs Ollama + `qwen3:8b` in the background as the brain. Each connection has a **Disconnect** button |
 | **OpenAI** | GPT Image, Sora 2 videos with audio, TTS voices and GPT text |
 | **fal.ai** | Kling, Seedance, Wan, Hailuo, FLUX, Seedream, lip-sync and talking avatars |

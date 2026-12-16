@@ -33,12 +33,43 @@ export async function pickModel() {
     tags = { at: Date.now(), url: ollamaUrl, names: (r.models || []).map((m) => m.name) };
   }
   const names = tags.names;
-  const want = (ollamaModel || "qwen3:8b").trim();
+  const want = (ollamaModel || DEFAULT_BRAIN).trim();
   const hit = names.find((n) => n === want || n === `${want}:latest`) || names.find((n) => n.split(":")[0] === want.split(":")[0]);
   if (hit) return hit;
   const chat = names.filter((n) => !/embed|bge|nomic|minilm|rerank/i.test(n));
-  if (chat.length) return chat.find((n) => /qwen/i.test(n)) || chat[0];
-  throw new Error("Ollama has no model yet. Open a terminal and run: ollama pull qwen3:8b (about 5 GB)");
+  if (chat.length) return chat.find((n) => /qwen/i.test(n) && !/vl/i.test(n)) || chat.find((n) => /qwen/i.test(n)) || chat[0];
+  throw new Error(`Ollama has no model yet. Open a terminal and run: ollama pull ${DEFAULT_BRAIN} (about 5 GB)`);
+}
+export const DEFAULT_BRAIN = "qwen3:8b"; // fast text brain; a vision model (qwen3-vl:8b-instruct) is used on top for pictures
+
+// The installed Ollama model that can look at pictures (the brain from Settings first), or "" when there is none.
+const caps = new Map();
+async function canSee(name) {
+  if (!caps.has(name)) {
+    try {
+      const r = await fetchJson(`${trim(cfg().ollamaUrl)}/api/show`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: name }) }, "Ollama");
+      caps.set(name, (r.capabilities || []).includes("vision"));
+    } catch {
+      return false;
+    }
+  }
+  return caps.get(name);
+}
+export async function visionModel() {
+  let first;
+  try {
+    first = await pickModel();
+  } catch {
+    return "";
+  }
+  if (await canSee(first)) return first;
+  for (const n of tags.names) if (n !== first && /vl|vision|llava|gemma3|minicpm-v|moondream/i.test(n) && (await canSee(n))) return n;
+  return "";
+}
+// Ask the vision model about pictures. It is unloaded right after, so ComfyUI gets the whole graphics card back.
+export async function seeText({ system, prompt, images = [], maxTokens = 1200, model }) {
+  // plain text: callers parse the reply. Low temperature so it reads printed words the same way every time.
+  return ollamaText({ system, prompt, media: images, maxTokens, model: model || (await visionModel()), keepAlive: 0, temperature: 0.2 });
 }
 
 const stripThink = (s = "") => String(s).replace(/<think>[\s\S]*?<\/think>/g, "").trim();
@@ -76,15 +107,17 @@ export async function text(opts) {
 // Text window sized to the request: a short job (Enhance, captions) keeps the model small enough to stay on the
 // graphics card, which is many times faster than spilling onto the processor.
 const fitCtx = (chars, max = 16384) => Math.min(max, Math.max(4096, Math.ceil((chars / 3 + 2048) / 1024) * 1024));
-async function ollamaText({ system = "", prompt = "", media = [], json = false, ctx = 16384, maxTokens }) {
-  const images = media.filter((m) => m.mime.startsWith("image/")).map((m) => m.base64);
-  const model = await pickModel();
+async function ollamaText({ system = "", prompt = "", media = [], json = false, ctx = 16384, maxTokens, model: forced, keepAlive, temperature }) {
+  const images = media.filter((m) => m.mime.startsWith("image/")).map((m) => m.base64 || Buffer.from(m.buffer).toString("base64"));
+  const model = forced || (await pickModel());
   const res = await ollamaChat({
     model,
     stream: false,
     think: false,
     ...(json ? { format: "json" } : {}),
-    options: { num_ctx: fitCtx(system.length + prompt.length + (maxTokens || 1024) * 3, ctx), ...(maxTokens ? { num_predict: maxTokens } : {}) },
+    ...(keepAlive !== undefined ? { keep_alive: keepAlive } : {}),
+    // each picture takes about 1,500 tokens of the window
+    options: { num_ctx: fitCtx(system.length + prompt.length + (maxTokens || 1024) * 3 + images.length * 4500, ctx), ...(maxTokens ? { num_predict: maxTokens } : {}), ...(temperature != null ? { temperature } : {}) },
     messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt, ...(images.length ? { images } : {}) }],
   });
   return stripThink(res.message?.content);
@@ -219,7 +252,16 @@ async function withComfy(onProgress, fn) {
   }
 }
 
-export const comfy = (opts) => withComfy(opts.onProgress, (base) => comfyRun(base, opts));
+// An 8 GB graphics card can't hold the brain and an image model at once: when both share it, a 1-minute picture
+// takes 10. So the brain is unloaded before every picture (it loads again in seconds when it's needed).
+export async function freeGpu() {
+  const url = trim(cfg().ollamaUrl || "http://127.0.0.1:11434");
+  try {
+    const { models = [] } = await fetchJson(`${url}/api/ps`, { signal: AbortSignal.timeout(2500) }, "Ollama");
+    await Promise.all(models.map((m) => fetch(`${url}/api/generate`, { method: "POST", body: JSON.stringify({ model: m.name, keep_alive: 0 }), signal: AbortSignal.timeout(15000) }).catch(() => {})));
+  } catch {}
+}
+export const comfy = (opts) => withComfy(opts.onProgress, async (base) => (await freeGpu(), comfyRun(base, opts)));
 
 // Send a picture to ComfyUI's input folder; returns the name to use in LoadImage.
 async function comfyUpload(base, file) {
@@ -265,7 +307,9 @@ export async function comfyText({ system, prompt, json = false, maxTokens = 1500
   });
 }
 
-async function comfyRun(base, { prompt, aspect = "9:16", negative = "blurry, lowres, watermark, text", refs = [], onProgress = () => {} }) {
+// init: which reference picture to start from (index into refs), -1 for none; unset = the first picture.
+// strength: how much may change when starting from a picture (0..1).
+async function comfyRun(base, { prompt, aspect = "9:16", negative = "blurry, lowres, watermark, text", refs = [], init, strength = 0.85, onProgress = () => {} }) {
   const { w, h } = ASPECTS[aspect] || ASPECTS["9:16"];
   let wf;
   let label = "your workflow";
@@ -281,14 +325,14 @@ async function comfyRun(base, { prompt, aspect = "9:16", negative = "blurry, low
   onProgress(3, `ComfyUI · ${label}`);
   const graph = fill(wf, { prompt, negative, width: Math.round(w / 64) * 64, height: Math.round(h / 64) * 64, seed: Math.floor(Math.random() * 1e15) });
   // With a reference picture (edits), start from it instead of noise so the result keeps its look.
-  const ref = refs.find((r) => r?.mime?.startsWith("image/"));
+  const ref = init === undefined ? refs.find((r) => r?.mime?.startsWith("image/")) : refs[init]?.mime?.startsWith("image/") ? refs[init] : null;
   if (ref && graph["7"]?.class_type === "EmptySD3LatentImage" && graph["8"]?.class_type === "KSampler") {
     const name = await comfyUpload(base, ref);
     graph.r1 = { class_type: "LoadImage", inputs: { image: name } };
     graph.r2 = { class_type: "ImageScale", inputs: { image: ["r1", 0], upscale_method: "lanczos", width: graph["7"].inputs.width, height: graph["7"].inputs.height, crop: "center" } };
     graph.r3 = { class_type: "VAEEncode", inputs: { pixels: ["r2", 0], vae: ["3", 0] } };
     graph["8"].inputs.latent_image = ["r3", 0];
-    graph["8"].inputs.denoise = 0.85;
+    graph["8"].inputs.denoise = Math.min(1, Math.max(0.3, Number(strength) || 0.85));
     delete graph["7"];
   }
   const entry = await comfyQueue(base, graph, label, onProgress);
