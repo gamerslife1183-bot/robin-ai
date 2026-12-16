@@ -1,6 +1,6 @@
 // UI for the in-browser "Your GPU" generator: a full page for visitors without the Robin app,
 // and a helper the Studio uses when "Your GPU" is picked as the model.
-import { h, toast, chipGroup } from "./core.js";
+import { h, toast, chipGroup, confirmBox } from "./core.js";
 import * as G from "./gpu.js";
 
 export const GPU_MODEL_ID = "browser:gpu";
@@ -125,7 +125,7 @@ export function gpuPage({ installCard, topBar }) {
     }
   };
 
-  const remove = h("button.btn.sm", { onclick: async () => { if (!confirm(`Remove the downloaded model from this browser? It frees about ${G.MODEL_INFO.downloadGB} GB; it downloads again next time.`)) return; await G.deleteModel(); toast("Model removed from this browser"); } }, "Remove downloaded model");
+  const remove = h("button.btn.sm", { onclick: async () => { if (!(await confirmBox("Remove the downloaded model?", `It frees about ${G.MODEL_INFO.downloadGB} GB in this browser and downloads again next time you use it.`, { ok: "Remove" }))) return; await G.deleteModel(); toast("Model removed from this browser"); } }, "Remove downloaded model");
 
   return h("div.page", { style: { maxWidth: "1100px", margin: "28px auto" } },
     topBar || null,

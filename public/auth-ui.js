@@ -1,5 +1,5 @@
 // Sign-in screens (email + password, Sign in with Google) and the Account & team page.
-import { S, api, h, toast, busy, field, copyBtn, openModal, HOSTED, BASE, auth, authHeaders } from "./core.js";
+import { S, api, h, toast, busy, field, copyBtn, openModal, confirmBox, HOSTED, BASE, auth, authHeaders } from "./core.js";
 
 const ONLINE_ORIGIN = "https://gamerslife1183-bot.github.io";
 
@@ -291,7 +291,7 @@ export async function account(root) {
         { style: { gap: "16px", alignItems: "center" } },
         avatar(me, 56),
         h("div.stack", { style: { gap: "4px" } }, h("div.row", h("b", { style: { fontSize: "17px" } }, me.name || me.email), h("span.badge.ok", ROLE_TEXT[me.role])), h("div.small.muted", me.email), h("div.row.small", me.google ? h("span.badge", "Google linked") : null, me.password ? h("span.badge", "Password set") : null)),
-        h("div", { style: { marginLeft: "auto" } }, h("div.row", h("button.btn.sm", { onclick: signOut }, "Sign out"), h("button.btn.sm.ghost", { onclick: (e) => busy(e.currentTarget, async () => { if (!confirm("Sign out on every device and browser, including this one?")) return; await api("/api/me/logout-all", { body: {} }); signOut(); }) }, "Sign out everywhere"))),
+        h("div", { style: { marginLeft: "auto" } }, h("div.row", h("button.btn.sm", { onclick: signOut }, "Sign out"), h("button.btn.sm.ghost", { onclick: (e) => busy(e.currentTarget, async () => { if (!(await confirmBox("Sign out everywhere?", "Every device and browser is signed out, including this one.", { ok: "Sign out everywhere" }))) return; await api("/api/me/logout-all", { body: {} }); signOut(); }) }, "Sign out everywhere"))),
       ),
       h("div.grid.cols-2", { style: { marginTop: "8px" } },
         h("div.stack", field("Name", name), h("div.row", h("button.btn.sm", { onclick: (e) => busy(e.currentTarget, async () => { await api("/api/me", { body: { name: name.value } }); toast("Name saved", "ok"); window.dispatchEvent(new Event("robin:brands")); }) }, "Save name"))),
@@ -326,7 +326,7 @@ function drawTeam(box, v, me, redraw) {
       "select.sm",
       { disabled: locked, onchange: async (e) => {
         const want = e.target.value;
-        if (want === "owner" && !confirm(`Make ${u.email} the owner? You will become an admin.`)) return redraw(v);
+        if (want === "owner" && !(await confirmBox(`Make ${u.email} the owner?`, "You will become an admin. Only the owner can change who owns this studio.", { ok: "Make owner", danger: false }))) return redraw(v);
         try { redraw(await api(`/api/users/${u.id}`, { body: { role: want } })); if (want === "owner") location.reload(); } catch (er) { toast(er.message, "bad"); redraw(v); }
       } },
       ...["member", "admin", ...(me.role === "owner" ? ["owner"] : [])].map((r) => h("option", { value: r, selected: u.role === r }, ROLE_TEXT[r])),
@@ -340,13 +340,13 @@ function drawTeam(box, v, me, redraw) {
       h("div.row", { style: { marginLeft: "auto", flexWrap: "nowrap" } },
         roleSel,
         locked ? null : h("button.btn.sm.ghost", { title: "Make a temporary password", onclick: (e) => busy(e.currentTarget, async () => {
-          if (!confirm(`Reset the password for ${u.email}? They will be signed out and must choose a new one.`)) return;
+          if (!(await confirmBox(`Reset the password for ${u.email}?`, "They are signed out and must choose a new password.", { ok: "Reset password" }))) return;
           const r = await api(`/api/users/${u.id}/reset-password`, { body: {} });
           redraw(r);
           openModal("Temporary password", h("div.stack", h("div", `Give this to ${u.email}. They sign in with it once, then choose their own password.`), h("pre.prompt-box", { style: { fontSize: "16px", margin: 0 } }, r.tempPassword), h("div.row", copyBtn(r.tempPassword, "Copy password"))));
         }).catch(() => {}) }, "Reset password"),
         locked ? null : h("button.btn.sm.ghost", { onclick: act(() => api(`/api/users/${u.id}`, { body: { disabled: !u.disabled } })) }, u.disabled ? "Turn on" : "Turn off"),
-        locked ? null : h("button.btn.sm.ghost.danger", { onclick: act(async () => { if (!confirm(`Remove ${u.email}? Their creations stay in the library.`)) return v; return api(`/api/users/${u.id}`, { method: "DELETE" }); }) }, "Remove"),
+        locked ? null : h("button.btn.sm.ghost.danger", { onclick: act(async () => { if (!(await confirmBox(`Remove ${u.email}?`, "They lose access to this studio. Their creations stay in the library.", { ok: "Remove" }))) return v; return api(`/api/users/${u.id}`, { method: "DELETE" }); }) }, "Remove"),
       ),
     );
   });

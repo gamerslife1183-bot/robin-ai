@@ -24,6 +24,33 @@ export const mediaUrl = (u) => {
   if (!BASE || typeof u !== "string" || !u.startsWith("/media/")) return u;
   return BASE + u + (auth.mediaToken && !u.includes("t=") ? `${u.includes("?") ? "&" : "?"}t=${auth.mediaToken}` : "");
 };
+// Online page fallback: if the browser refuses an <img>/<video> link to this PC (some browsers block page
+// elements that point at localhost, or the link pass ran out), fetch the file over the signed-in connection
+// the rest of the page already uses and show it from memory.
+const healed = new Map();
+// If the file really is gone (deleted, or a library restored on another PC), show that instead of a broken image.
+const missing = (el) => el.isConnected && el.replaceWith(h("div.media-missing", { title: "The library still lists this file, but the file itself isn't on this PC." }, h("span", "⚠"), h("span", "File not on this PC")));
+export function healMedia(el) {
+  el.addEventListener("error", async () => {
+    const src = el.getAttribute("src") || "";
+    if (!HOSTED || el.dataset.healed || !src.startsWith(BASE + "/media/")) return missing(el);
+    el.dataset.healed = "1";
+    const clean = src.replace(/([?&])t=[^&]*&?/, "$1").replace(/[?&]$/, "");
+    try {
+      let url = healed.get(clean);
+      if (!url) {
+        const r = await fetch(clean, { headers: authHeaders() });
+        if (!r.ok) return missing(el);
+        url = URL.createObjectURL(await r.blob());
+        healed.set(clean, url);
+      }
+      el.src = url;
+    } catch {
+      missing(el);
+    }
+  });
+  return el;
+}
 const fixMedia = (v) => {
   if (!BASE || v == null) return v;
   if (typeof v === "string") return mediaUrl(v);
@@ -266,6 +293,52 @@ export function openModal(title, body, { width } = {}) {
   return close;
 }
 
+// ---------- small dialogs (instead of the browser's confirm / prompt boxes) ----------
+// dialog({ title, message, ok, danger, fields: [{ name, label, value, placeholder, hint }] })
+// resolves to true / the field values when confirmed, or null when cancelled.
+export function dialog({ title, message = "", ok = "OK", cancel = "Cancel", danger = false, fields = [] } = {}) {
+  return new Promise((resolve) => {
+    const prevFocus = document.activeElement;
+    const inputs = fields.map((f) => h("input", { type: "text", value: f.value ?? "", placeholder: f.placeholder || "", autocomplete: "off" }));
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      document.removeEventListener("keydown", onKey, true);
+      back.remove();
+      prevFocus?.focus?.();
+      resolve(val);
+    };
+    const submit = () => {
+      if (!fields.length) return finish(true);
+      const out = Object.fromEntries(fields.map((f, i) => [f.name, inputs[i].value.trim()]));
+      const missing = fields.findIndex((f, i) => f.required && !out[f.name]);
+      if (missing >= 0) return inputs[missing].focus(), inputs[missing].classList.add("dlg-missing");
+      finish(out);
+    };
+    const okBtn = h(danger ? "button.btn.dlg-danger" : "button.btn.primary", { onclick: submit }, ok);
+    const back = h(
+      "div.dlg-back",
+      { onclick: (e) => e.target === back && finish(null) },
+      h("div.dlg", { role: "dialog", "aria-modal": "true" },
+        h("h3", title),
+        message && h("p.dlg-msg", message),
+        ...fields.map((f, i) => h("label.dlg-field", f.label && h("span", f.label), inputs[i], f.hint && h("small.muted", f.hint))),
+        h("div.dlg-acts", h("button.btn", { onclick: () => finish(null) }, cancel), okBtn)),
+    );
+    // Capture phase, so Escape closes only this dialog and not the window under it.
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); finish(null); }
+      else if (e.key === "Enter" && !e.isComposing && e.target.tagName !== "TEXTAREA") { e.preventDefault(); e.stopImmediatePropagation(); submit(); }
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.body.append(back);
+    (inputs[0] || okBtn).focus();
+    inputs[0]?.select();
+  });
+}
+export const confirmBox = (title, message, { ok = "Delete", danger = true } = {}) => dialog({ title, message, ok, danger }).then(Boolean);
+
 // ---------- uploads + picker ----------
 export function fileToDataUrl(file) {
   return new Promise((res, rej) => {
@@ -310,9 +383,9 @@ export function pickMedia({ kind = "image", title } = {}) {
 }
 
 export function mediaEl(m, { controls = false, muted = true } = {}) {
-  if (m.kind === "image") return h("img", { src: m.url, loading: "lazy", alt: m.prompt || "" });
+  if (m.kind === "image") return healMedia(h("img", { src: m.url, loading: "lazy", alt: m.prompt || "" }));
   if (m.kind === "video") {
-    const v = h("video", { src: m.url, muted, loop: true, playsinline: true, preload: "metadata", controls });
+    const v = healMedia(h("video", { src: m.url, muted, loop: true, playsinline: true, preload: "metadata", controls }));
     if (!controls) {
       v.addEventListener("mouseenter", () => v.play().catch(() => {}));
       v.addEventListener("mouseleave", () => v.pause());
@@ -381,9 +454,10 @@ export function modelSelect(kind, value, filter = () => true, { allowDefault = t
   for (const [p, ms] of Object.entries(groups)) sel.append(h("optgroup", { label: PROVIDER_NAMES[p] || p }, ms.map((m) => h("option", { value: m.id, selected: m.id === value }, m.name + (modelKeyOk(m) ? "" : "  · needs key")))));
   sel.append(h("option", { value: "__custom" }, "Custom model id…"));
   if (value && !list.some((m) => m.id === value)) sel.append(h("option", { value, selected: true }, value));
-  sel.addEventListener("change", () => {
+  sel.addEventListener("change", async () => {
     if (sel.value !== "__custom") return;
-    const id = prompt('Enter a model id as "provider:model"\nExamples:\nfal:fal-ai/kling-video/v2.5-turbo/pro/text-to-video\nreplicate:owner/model\ngoogle:veo-3.1-generate-preview');
+    const r = await dialog({ title: "Custom model", ok: "Use model", fields: [{ name: "id", label: 'Model id, as "provider:model"', placeholder: "fal:fal-ai/kling-video/v2.5-turbo/pro/text-to-video", hint: "Examples: replicate:owner/model · google:veo-3.1-generate-preview", required: true }] });
+    const id = r?.id;
     if (id && id.includes(":")) {
       sel.insertBefore(h("option", { value: id }, id), sel.lastChild);
       sel.value = id;
@@ -450,7 +524,7 @@ export function mediaCard(m, { selectable, onSelect, selected, onDelete } = {}) 
       {
         title: "Delete",
         onclick: async (e) => {
-          if (!confirm("Delete this file from your library? This can't be undone.")) return;
+          if (!(await confirmBox("Delete this file?", "It's removed from your library for good. This can't be undone."))) return;
           await api(`/api/media/${m.id}`, { method: "DELETE" });
           e.target.closest(".mcard").remove();
           onDelete?.(m);

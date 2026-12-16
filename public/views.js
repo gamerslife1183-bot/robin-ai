@@ -2,7 +2,7 @@ import { VIDEO_FORMATS } from "./formats.js";
 import { runOnGpu, GPU_MODEL_ID } from "./gpu-ui.js";
 import {
   S, api, mediaUrl, h, md, tagify, toast, busy, handoff, go, track, openModal, uploadFile, pickMedia, mediaEl, mediaSlot, multiSlots,
-  modelSelect, keyOk, chipGroup, aspectChips, field, ACTIONS, mediaCard, jobInto, copyBtn, refreshState, esc, icon,
+  modelSelect, keyOk, chipGroup, aspectChips, field, ACTIONS, mediaCard, jobInto, copyBtn, refreshState, esc, icon, dialog, confirmBox,
 } from "./core.js";
 
 export const page = (title, lead, ...kids) => h("div.view-inner", h("h1", title), lead && h("p.lead", lead), ...kids);
@@ -131,7 +131,7 @@ export function agent(root) {
           "div.item",
           { class: c.id === chatId ? "on" : "", onclick: () => openChat(c.id) },
           h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, c.title),
-          h("span", { title: "Delete", onclick: async (e) => { e.stopPropagation(); if (!confirm("Delete this chat?")) return; await api(`/api/chats/${c.id}`, { method: "DELETE" }); if (chatId === c.id) openChat(null); else loadList(); } }, "✕"),
+          h("span", { title: "Delete", onclick: async (e) => { e.stopPropagation(); if (!(await confirmBox("Delete this chat?", "The conversation is removed. This can't be undone."))) return; await api(`/api/chats/${c.id}`, { method: "DELETE" }); if (chatId === c.id) openChat(null); else loadList(); } }, "✕"),
         ),
       ),
     );
@@ -396,7 +396,7 @@ export function actors(root) {
               "div.mcard",
               h("div.thumb", { onclick: () => m && ACTIONS.talk?.(m) }, m ? mediaEl(m) : h("div.audio-ico", "?")),
               h("div.meta", h("b", { style: { color: "var(--text)" } }, a.name), " · ", a.description),
-              h("div.acts", m && h("button.btn", { onclick: () => ACTIONS.talk(m) }, "🗣 Talk"), m && h("button.btn", { onclick: () => ACTIONS.product(null, m) }, "🛍 Product"), m && h("button.btn", { onclick: () => ACTIONS.edit(m) }, "✎ Edit"), h("button.btn.danger", { onclick: async () => { if (!confirm(`Remove actor ${a.name}? (the image stays in your library)`)) return; await api(`/api/actors/${a.id}`, { method: "DELETE" }); renderSaved(); } }, "🗑")),
+              h("div.acts", m && h("button.btn", { onclick: () => ACTIONS.talk(m) }, "🗣 Talk"), m && h("button.btn", { onclick: () => ACTIONS.product(null, m) }, "🛍 Product"), m && h("button.btn", { onclick: () => ACTIONS.edit(m) }, "✎ Edit"), h("button.btn.danger", { onclick: async () => { if (!(await confirmBox(`Remove ${a.name}?`, "The actor is removed from your cast. The image stays in your library.", { ok: "Remove" }))) return; await api(`/api/actors/${a.id}`, { method: "DELETE" }); renderSaved(); } }, "🗑")),
             );
           })
         : [h("div.empty", "No saved actors yet. Cast some on the left, then press ☺ Actor on the ones you like.")]),
@@ -589,7 +589,7 @@ export function flows(root) {
     editor.replaceChildren(
       h(
         "div.card.stack",
-        h("div.row", h("div", { style: { flex: 1 } }, field("Flow name", name)), h("button.btn", { onclick: async () => { f.name = name.value; const r = await api("/api/flows", { body: f }); S.flows = r.flows; current.id = r.flow.id; renderList(); toast("Flow saved", "ok"); } }, "💾 Save"), f.id && h("button.btn.danger", { onclick: async () => { if (!confirm("Delete this flow?")) return; const r = await api(`/api/flows/${f.id}`, { method: "DELETE" }); S.flows = r.flows; renderList(); editor.replaceChildren(); } }, "🗑")),
+        h("div.row", h("div", { style: { flex: 1 } }, field("Flow name", name)), h("button.btn", { onclick: async () => { f.name = name.value; const r = await api("/api/flows", { body: f }); S.flows = r.flows; current.id = r.flow.id; renderList(); toast("Flow saved", "ok"); } }, "💾 Save"), f.id && h("button.btn.danger", { onclick: async () => { if (!(await confirmBox("Delete this recipe?", "This can't be undone."))) return; const r = await api(`/api/flows/${f.id}`, { method: "DELETE" }); S.flows = r.flows; renderList(); editor.replaceChildren(); } }, "🗑")),
         f.description && h("div.muted", f.description),
         h("div.grid.cols-2", field("Input text", inText), field("Input image", inImg)),
         h("div.label", "Steps"),
@@ -643,7 +643,7 @@ export function brands(root) {
       field("Key benefits / USPs", inp("usps", "Visible results in 4 weeks, dermatologist tested, 60-day guarantee", true)),
       field("Offer / CTA", inp("offer", "20% off with code GLOW20 - link in bio")),
       field("Never say", inp("avoid", "cure, miracle, guaranteed results, competitor names")),
-      h("div.row", h("button.btn.primary", { onclick: async () => { const body = { ...b, ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])) }; if (!body.name) return toast("Give it a name"); const r = await api("/api/brands", { body }); Object.assign(S, { brands: r.brands, activeBrandId: r.activeBrandId }); renderList(); window.dispatchEvent(new Event("robin:brands")); toast("Brand saved", "ok"); open(r.brand); } }, "💾 Save brand"), b.id && (b.id === S.activeBrandId ? h("button.btn", { title: "Robin stops adding this brand to scripts and prompts", onclick: async () => { await api("/api/brands/active", { body: { id: null } }); S.activeBrandId = null; renderList(); window.dispatchEvent(new Event("robin:brands")); open(b); toast("No active brand"); } }, "Stop using") : h("button.btn", { onclick: async () => { await api("/api/brands/active", { body: { id: b.id } }); S.activeBrandId = b.id; renderList(); window.dispatchEvent(new Event("robin:brands")); open(b); toast(`Robin is now writing for ${b.name}`, "ok"); } }, "★ Make active")), b.id && h("button.btn.danger", { onclick: async () => { if (!confirm(`Delete brand ${b.name}?`)) return; const r = await api(`/api/brands/${b.id}`, { method: "DELETE" }); Object.assign(S, r); renderList(); open(); window.dispatchEvent(new Event("robin:brands")); } }, "🗑 Delete")),
+      h("div.row", h("button.btn.primary", { onclick: async () => { const body = { ...b, ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])) }; if (!body.name) return toast("Give it a name"); const r = await api("/api/brands", { body }); Object.assign(S, { brands: r.brands, activeBrandId: r.activeBrandId }); renderList(); window.dispatchEvent(new Event("robin:brands")); toast("Brand saved", "ok"); open(r.brand); } }, "💾 Save brand"), b.id && (b.id === S.activeBrandId ? h("button.btn", { title: "Robin stops adding this brand to scripts and prompts", onclick: async () => { await api("/api/brands/active", { body: { id: null } }); S.activeBrandId = null; renderList(); window.dispatchEvent(new Event("robin:brands")); open(b); toast("No active brand"); } }, "Stop using") : h("button.btn", { onclick: async () => { await api("/api/brands/active", { body: { id: b.id } }); S.activeBrandId = b.id; renderList(); window.dispatchEvent(new Event("robin:brands")); open(b); toast(`Robin is now writing for ${b.name}`, "ok"); } }, "★ Make active")), b.id && h("button.btn.danger", { onclick: async () => { if (!(await confirmBox(`Delete ${b.name}?`, "The brand and its settings are removed. Your creations stay in the library."))) return; const r = await api(`/api/brands/${b.id}`, { method: "DELETE" }); Object.assign(S, r); renderList(); open(); window.dispatchEvent(new Event("robin:brands")); } }, "🗑 Delete")),
     );
   };
   const renderList = () => list.replaceChildren(...S.brands.map((b) => h("div.tool-card", { onclick: () => open(b) }, h("div.row.between", h("b", b.name), b.id === S.activeBrandId && h("span.badge.ok", "active")), h("span", (b.product || "").slice(0, 90)))), h("button.btn", { onclick: () => open() }, "＋ New brand"));
@@ -706,7 +706,7 @@ export function settings(root) {
   };
 
   const L = c.local;
-  const loc = { ollamaUrl: h("input", { type: "text", value: L.ollamaUrl }), ollamaModel: h("input", { type: "text", value: L.ollamaModel }), a1111Url: h("input", { type: "text", value: L.a1111Url }), comfyUrl: h("input", { type: "text", value: L.comfyUrl }), comfyPath: h("input", { type: "text", value: L.comfyPath || "", placeholder: "found by itself if it is in your user folder" }), ffmpegPath: h("input", { type: "text", value: L.ffmpegPath }), comfyWorkflow: h("textarea", { value: L.comfyWorkflow, placeholder: "Paste a ComfyUI workflow exported with “Save (API Format)”. Use {{prompt}}, {{negative}}, {{width}}, {{height}}, {{seed}} as placeholders. Leave empty for the built-in SDXL workflow.", style: { minHeight: "110px", fontFamily: "ui-monospace, monospace", fontSize: "12px" } }) };
+  const loc = { ollamaUrl: h("input", { type: "text", value: L.ollamaUrl }), ollamaModel: h("input", { type: "text", value: L.ollamaModel }), a1111Url: h("input", { type: "text", value: L.a1111Url }), comfyUrl: h("input", { type: "text", value: L.comfyUrl }), comfyPath: h("input", { type: "text", value: L.comfyPath || "", placeholder: "found by itself if it is in your user folder" }), comfyIdleMinutes: h("select", ...[["0", "Right after the task"], ["5", "After 5 minutes unused"], ["15", "After 15 minutes unused"], ["-1", "Keep it running"]].map(([v, t]) => h("option", { value: v, selected: String(L.comfyIdleMinutes ?? 0) === v }, t))), ffmpegPath: h("input", { type: "text", value: L.ffmpegPath }), comfyWorkflow: h("textarea", { value: L.comfyWorkflow, placeholder: "Paste a ComfyUI workflow exported with “Save (API Format)”. Use {{prompt}}, {{negative}}, {{width}}, {{height}}, {{seed}} as placeholders. Leave empty for the built-in SDXL workflow.", style: { minHeight: "110px", fontFamily: "ui-monospace, monospace", fontSize: "12px" } }) };
   const localStatus = h("span.badge", "not checked");
 
   const D = c.defaults;
@@ -728,7 +728,7 @@ export function settings(root) {
       await saveKeys();
       const r = await api("/api/config", {
         body: {
-          local: Object.fromEntries(Object.entries(loc).map(([k, el]) => [k, el.value])),
+          local: Object.fromEntries(Object.entries(loc).map(([k, el]) => [k, k === "comfyIdleMinutes" ? Number(el.value) : el.value])),
           defaults: Object.fromEntries(Object.entries(defs).map(([k, el]) => [k, el.value])),
         },
       });
@@ -771,7 +771,7 @@ export function settings(root) {
         "div.card.stack",
         h("div.row.between", h("div.small.muted", "Ollama for text, ComfyUI or Automatic1111/Forge for images and videos. Robin starts ComfyUI and Ollama by itself when you pick them. No install at all? Pick \"Your GPU\" in Studio: it runs in the browser."), h("button.btn.sm", { onclick: (e) => busy(e.currentTarget, async () => { const r = await api("/api/test/local", { body: {} }); localStatus.textContent = r.message; }) }, "Check"), localStatus),
         h("div.grid.cols-2", field("Ollama URL", loc.ollamaUrl), field("Ollama model", loc.ollamaModel), field("Automatic1111 / Forge URL", loc.a1111Url), field("ComfyUI URL", loc.comfyUrl)),
-        field("ComfyUI folder", loc.comfyPath, "Robin starts ComfyUI from here when you generate locally"),
+        h("div.grid.cols-2", field("ComfyUI folder", loc.comfyPath, "Robin starts ComfyUI from here, in the background, when you generate locally"), field("Stop ComfyUI", loc.comfyIdleMinutes, "Only a ComfyUI that Robin started. Starting again takes about 20 s.")),
         field("ComfyUI workflow (API format)", loc.comfyWorkflow),
         field("ffmpeg path", loc.ffmpegPath, S.ffmpeg ? "✓ found" : "not found - needed to stitch clips"),
       ),
@@ -795,9 +795,12 @@ export function installActions() {
   ACTIONS.talk = (m) => { handoff.set("talking", { actor: m }); go("talking"); };
   ACTIONS.chat = (m) => { handoff.set("agent", { text: "", media: m, hold: true }); go("agent"); };
   ACTIONS.actor = async (m, after) => {
-    const name = prompt("Name this actor:", "Actor " + (S.actors.length + 1));
-    if (!name) return;
-    const description = prompt("Short description (optional):", m.prompt?.slice(0, 80) || "") || "";
+    const r0 = await dialog({ title: "Save as actor", ok: "Save actor", fields: [
+      { name: "name", label: "Name", value: "Actor " + (S.actors.length + 1), required: true },
+      { name: "description", label: "Short description (optional)", value: m.prompt?.slice(0, 80) || "", placeholder: "e.g. 25, friendly, gym clothes" },
+    ] });
+    if (!r0?.name) return;
+    const { name, description } = r0;
     const r = await api("/api/actors", { body: { name, mediaId: m.id, description } });
     S.actors = r.actors;
     toast(`Saved ${name} to your actors`, "ok");

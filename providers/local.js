@@ -1,7 +1,7 @@
 // Local models on your own PC: Ollama (text), Automatic1111/Forge and ComfyUI (images; ComfyUI can also run video workflows).
 import { getConfig } from "../lib/store.js";
 import { fetchJson, fetchBuffer, sleep, ASPECTS } from "../lib/util.js";
-import { ensureComfy, ensureOllama } from "../lib/launcher.js";
+import { ensureComfy, ensureOllama, holdComfy } from "../lib/launcher.js";
 
 const cfg = () => getConfig().local;
 const trim = (u) => (u || "").replace(/\/+$/, "");
@@ -111,8 +111,17 @@ async function autoWorkflow(base) {
   throw new Error("ComfyUI is running but has no image model Robin can use. Add Z-Image Turbo (diffusion model + qwen_3_4b text encoder + ae VAE) or any SDXL checkpoint in ComfyUI/models/checkpoints, or paste your own workflow in Settings → Local.");
 }
 
-export async function comfy({ prompt, aspect = "9:16", negative = "blurry, lowres, watermark, text", onProgress = () => {} }) {
+export async function comfy(opts) {
   const base = trim(cfg().comfyUrl);
+  const release = holdComfy(base, cfg().comfyIdleMinutes ?? 0);
+  try {
+    return await comfyRun(base, opts);
+  } finally {
+    release();
+  }
+}
+
+async function comfyRun(base, { prompt, aspect = "9:16", negative = "blurry, lowres, watermark, text", onProgress = () => {} }) {
   await ensureComfy(base, { configuredPath: cfg().comfyPath, onProgress });
   const { w, h } = ASPECTS[aspect] || ASPECTS["9:16"];
   let wf;
