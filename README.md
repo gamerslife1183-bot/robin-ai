@@ -9,6 +9,7 @@ Robin.ai runs on your own PC. It brings several AI providers into one studio for
 | **Claude (Anthropic)** | The brain: the Robin agent, scripts, hooks, CopyLab remakes and prompt enhancing |
 | **Google Gemini API** | Nano Banana and Imagen 4 images, Veo 3 / 3.1 videos with voice, and video analysis |
 | **Google Vertex AI** (optional) | Gemini text and Nano Banana images billed to your Google Cloud account. A Vertex API key covers Gemini models only, so Imagen and Veo still use the Gemini API key |
+| **Local brain (Ollama)** | No Claude key? The agent, research, scripts and hooks run on a local open model (default `qwen3:8b`: `ollama pull qwen3:8b`). Add a free **Tavily** (or Brave) key for live web results |
 | **OpenAI** | GPT Image, Sora 2 videos with audio, TTS voices and GPT text |
 | **fal.ai** | Kling, Seedance, Wan, Hailuo, FLUX, Seedream, lip-sync and talking avatars |
 | **Replicate** | Any public model: type `replicate:owner/name` as a custom model |

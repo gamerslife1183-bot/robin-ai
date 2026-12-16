@@ -654,8 +654,10 @@ export function brands(root) {
 
 // ============================================================ SETTINGS
 const PROVIDERS = [
-  { id: "anthropic", name: "Anthropic - Claude", logo: "A", color: "#d97757", url: "https://console.anthropic.com/settings/keys", what: "Robin's brain: agent, scripts, hooks, remakes, prompt enhance." },
+  { id: "anthropic", name: "Anthropic - Claude", logo: "A", color: "#d97757", url: "https://console.anthropic.com/settings/keys", what: "Optional. Robin's brain (agent, research, scripts, hooks) runs on Claude with this key; without it, on your local model (Ollama, Settings → Local)." },
   { id: "google", name: "Google AI Studio - Gemini", logo: "G", color: "#4285f4", url: "https://aistudio.google.com/apikey", what: "Nano Banana + Imagen images, Veo 3 videos with voice, video analysis." },
+  { id: "tavily", name: "Web search - Tavily", logo: "T", color: "#5b5bd6", url: "https://app.tavily.com/home", what: "Live web results for research and the Agent when Robin's brain is local. Free: 1,000 searches a month, no card." },
+  { id: "brave", name: "Web search - Brave", logo: "B", color: "#fb542b", url: "https://api-dashboard.search.brave.com/app/keys", what: "Alternative to Tavily: Brave Search API key for live web results with the local brain." },
   { id: "vertex", name: "Google Vertex AI", logo: "V", color: "#34a853", url: "https://console.cloud.google.com/vertex-ai", what: "Optional: Gemini text and Nano Banana images bill to your Google Cloud account (and its free credits) instead. Vertex API keys don't cover Imagen or Veo - those still use the AI Studio key." },
   { id: "openai", name: "OpenAI", logo: "O", color: "#10a37f", url: "https://platform.openai.com/api-keys", what: "GPT Image, Sora 2 videos with audio, TTS voices, GPT text." },
   { id: "fal", name: "fal.ai", logo: "f", color: "#7c5cff", url: "https://fal.ai/dashboard/keys", what: "Kling, Seedance, Wan, Hailuo, FLUX, Seedream, lip-sync + avatars." },

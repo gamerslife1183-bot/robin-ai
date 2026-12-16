@@ -9,7 +9,7 @@ const trim = (u) => (u || "").replace(/\/+$/, "");
 const HOW_TO_START = {
   Automatic1111: "Install and start Automatic1111 or Forge with the --api flag, or pick the ComfyUI (local) model if you use ComfyUI.",
   ComfyUI: "Robin starts ComfyUI by itself when it finds it in your user folder (ComfyUI or ComfyUI_windows_portable). If yours is elsewhere, put its folder in Settings → Local → ComfyUI folder, or start it yourself. No ComfyUI? Pick \"Your GPU\" in the model list instead: it runs in the browser with nothing to install.",
-  Ollama: "Install Ollama from ollama.com and run it, then try again.",
+  Ollama: "Install Ollama from ollama.com, then in a terminal run: ollama pull qwen3:8b",
 };
 
 // Turn "fetch failed" into a helpful message when a local app isn't running.
@@ -22,24 +22,94 @@ async function reach(name, url, fn) {
   }
 }
 
-export async function text({ system, prompt, media = [] }) {
+// ---------- Ollama: Robin's local brain ----------
+// The model in Settings if it's installed, otherwise the best installed chat model (Qwen first).
+let tags = { at: 0, url: "", names: [] };
+export async function pickModel() {
   const { ollamaUrl, ollamaModel } = cfg();
-  const images = media.filter((m) => m.mime.startsWith("image/")).map((m) => m.base64);
   await ensureOllama(ollamaUrl).catch(() => {});
-  const res = await reach("Ollama", ollamaUrl, () => fetchJson(
-    `${trim(ollamaUrl)}/api/chat`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        model: ollamaModel,
-        stream: false,
-        messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt, ...(images.length ? { images } : {}) }],
-      }),
-    },
-    "Ollama",
-  ));
-  return res.message?.content?.trim() || "";
+  if (Date.now() - tags.at > 30000 || tags.url !== ollamaUrl) {
+    const r = await reach("Ollama", ollamaUrl, () => fetchJson(`${trim(ollamaUrl)}/api/tags`, {}, "Ollama"));
+    tags = { at: Date.now(), url: ollamaUrl, names: (r.models || []).map((m) => m.name) };
+  }
+  const names = tags.names;
+  const want = (ollamaModel || "qwen3:8b").trim();
+  const hit = names.find((n) => n === want || n === `${want}:latest`) || names.find((n) => n.split(":")[0] === want.split(":")[0]);
+  if (hit) return hit;
+  const chat = names.filter((n) => !/embed|bge|nomic|minilm|rerank/i.test(n));
+  if (chat.length) return chat.find((n) => /qwen/i.test(n)) || chat[0];
+  throw new Error("Ollama has no model yet. Open a terminal and run: ollama pull qwen3:8b (about 5 GB)");
+}
+
+const stripThink = (s = "") => String(s).replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+async function ollamaChat(body) {
+  const { ollamaUrl } = cfg();
+  const call = (b) => reach("Ollama", ollamaUrl, () => fetchJson(`${trim(ollamaUrl)}/api/chat`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }, "Ollama"));
+  try {
+    return await call(body);
+  } catch (e) {
+    // Older models: no "think" switch, or no image input.
+    if (/think/i.test(e.message) && "think" in body) { const { think, ...rest } = body; return call(rest); }
+    if (/tools/i.test(e.message) && body.tools) throw new Error(`The local model (${body.model}) can't use tools. Pick a model that can, e.g. run: ollama pull qwen3:8b`);
+    throw e;
+  }
+}
+
+export async function text({ system, prompt, media = [], json = false, ctx = 8192 }) {
+  const images = media.filter((m) => m.mime.startsWith("image/")).map((m) => m.base64);
+  const model = await pickModel();
+  const res = await ollamaChat({
+    model,
+    stream: false,
+    think: false,
+    ...(json ? { format: "json" } : {}),
+    options: { num_ctx: ctx },
+    messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt, ...(images.length ? { images } : {}) }],
+  });
+  return stripThink(res.message?.content);
+}
+
+/**
+ * Claude-style chat on the local model, so the agent loop works unchanged: takes Anthropic-format messages and
+ * tools, returns { content: [text / tool_use blocks], stop_reason }. Chats can switch between Claude and local.
+ */
+export async function chatLikeClaude({ system, messages, tools = [], maxTokens = 4096 }) {
+  const model = await pickModel();
+  const names = new Map(); // tool_use_id -> tool name
+  const out = system ? [{ role: "system", content: system }] : [];
+  for (const m of messages) {
+    const blocks = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content || [];
+    const text = blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+    if (m.role === "assistant") {
+      const calls = blocks.filter((b) => b.type === "tool_use").map((b) => (names.set(b.id, b.name), { function: { name: b.name, arguments: b.input || {} } }));
+      if (text || calls.length) out.push({ role: "assistant", content: text, ...(calls.length ? { tool_calls: calls } : {}) });
+      continue;
+    }
+    for (const b of blocks.filter((x) => x.type === "tool_result")) {
+      const c = typeof b.content === "string" ? b.content : Array.isArray(b.content) ? b.content.map((x) => x.text || "").join("\n") : JSON.stringify(b.content);
+      out.push({ role: "tool", tool_name: names.get(b.tool_use_id) || "", content: c.slice(0, 12000) });
+    }
+    // Images are listed by media id in the text; Qwen3 doesn't read pictures, so they aren't sent.
+    if (text) out.push({ role: "user", content: text });
+  }
+  const res = await ollamaChat({
+    model,
+    stream: false,
+    think: false,
+    messages: out,
+    options: { num_ctx: 16384, num_predict: maxTokens },
+    ...(tools.length ? { tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } })) } : {}),
+  });
+  const msg = res.message || {};
+  const content = [];
+  const said = stripThink(msg.content);
+  if (said) content.push({ type: "text", text: said });
+  for (const c of msg.tool_calls || []) {
+    let input = c.function?.arguments ?? {};
+    if (typeof input === "string") try { input = JSON.parse(input); } catch { input = {}; }
+    content.push({ type: "tool_use", id: `tl_${Math.random().toString(36).slice(2, 10)}`, name: c.function?.name || "", input });
+  }
+  return { content, stop_reason: content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn", model };
 }
 
 export async function a1111({ prompt, aspect = "9:16", n = 1, negative = "" }) {

@@ -1,5 +1,5 @@
 // Robin.ai - formats, carousels, video tools, actor blasts, ad finder, canvas flows.
-import { S, api, h, toast, errLine, busy, handoff, go, track, pickMedia, uploadFile, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon, lightbox } from "./core.js";
+import { S, brainBadge, api, h, toast, errLine, busy, handoff, go, track, pickMedia, uploadFile, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon, lightbox } from "./core.js";
 import { page, resultsPanel } from "./views.js";
 import { renderReport } from "./views2.js";
 import { VIDEO_FORMATS, CAROUSEL_FORMATS } from "./formats.js";
@@ -37,7 +37,7 @@ export function carousel(root) {
   const captionBox = h("div.stack", { style: { display: "none" } });
   const left = h(
     "div.card.stack",
-    needKey("anthropic", "Claude"),
+    brainBadge(),
     field("Topic", topic, "blank = use your brand"),
     field("Look", style),
     field("Slides", slides),
@@ -168,7 +168,7 @@ export function adFinder(root) {
       "Ad Finder",
       "See which ads are running right now for any keyword or brand, why they work, and ideas to make your own.",
       h("div.split",
-        h("div.stack", h("div.card.stack", needKey("anthropic", "Claude"), field("Search", q), field("Platform", platform), h("div.row", field("Country", country), field("Media", media)), h("button.btn.primary.block", { onclick: run }, icon("search", 16), "Find ads")), h("div.card.stack", h("h3", { style: { margin: 0 } }, "Past searches"), history)),
+        h("div.stack", h("div.card.stack", brainBadge(), field("Search", q), field("Platform", platform), h("div.row", field("Country", country), field("Media", media)), h("button.btn.primary.block", { onclick: run }, icon("search", 16), "Find ads")), h("div.card.stack", h("h3", { style: { margin: 0 } }, "Past searches"), history)),
         out,
       ),
     ),

@@ -1,5 +1,5 @@
 // Robin.ai - research suite, scene builder, switch actor, dubbing, sound, enhance, timeline editor, memory, usage, Claude connector.
-import { S, BASE, authHeaders, api, h, toast, errLine, busy, handoff, go, track, pickMedia, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon } from "./core.js";
+import { S, brainBadge, BASE, authHeaders, api, h, toast, errLine, busy, handoff, go, track, pickMedia, mediaEl, mediaSlot, modelSelect, keyOk, chipGroup, aspectChips, field, mediaCard, jobInto, copyBtn, refreshState, icon } from "./core.js";
 import { page, resultsPanel } from "./views.js";
 
 const post = (url, body) => api(url, { body });
@@ -100,7 +100,7 @@ function researchPage(type) {
         if (j.status === "failed") out.replaceChildren(h("div.card", errLine(j.error)));
       });
     };
-    const left = h("div.card.stack", needKey("anthropic", "Claude"), ...f.els, h("button.btn.primary.block", { onclick: run }, icon("search", 16), "Research"), h("hr.sep"), h("h3", "History"), histEl);
+    const left = h("div.card.stack", brainBadge(), ...f.els, h("button.btn.primary.block", { onclick: run }, icon("search", 16), "Research"), h("hr.sep"), h("h3", "History"), histEl);
     root.append(page(cfg.title, cfg.lead, h("div.split", left, out)));
     showHistory();
   };
@@ -150,7 +150,7 @@ export async function radar(root) {
   const site = h("input", { type: "url", placeholder: "https://…" });
   const notes = h("input", { type: "text", placeholder: "What to watch (optional)" });
   const add = h("div.card", h("div.row", { style: { alignItems: "end" } }, h("div.field", { style: { flex: 1 } }, h("label", "Name"), name), h("div.field", { style: { flex: 1 } }, h("label", "Website"), site), h("div.field", { style: { flex: 1.4 } }, h("label", "Notes"), notes), h("button.btn.primary", { onclick: async () => { if (!name.value.trim()) return toast("Add a name"); await post("/api/competitors", { name: name.value, website: site.value, notes: notes.value }); name.value = site.value = notes.value = ""; render(); } }, icon("plus", 16), "Track")));
-  root.append(page("Radar", "Keep tabs on competitors. Each scan searches the web for their newest offers, ads, launches and review shifts, and tells you what changed and how to respond.", needKey("anthropic", "Claude"), add, h("div", { style: { height: "16px" } }), list, h("div", { style: { height: "16px" } }), detail));
+  root.append(page("Radar", "Keep tabs on competitors. Each scan searches the web for their newest offers, ads, launches and review shifts, and tells you what changed and how to respond.", brainBadge(), add, h("div", { style: { height: "16px" } }), list, h("div", { style: { height: "16px" } }), detail));
   render();
 }
 
@@ -187,7 +187,7 @@ export function scenes(root) {
     jobInto(res.grid, job);
     toast(animate ? "Generating keyframes, then animating each scene - this takes a few minutes." : "Drawing keyframes…");
   };
-  const left = h("div.card.stack", needKey("anthropic", "Claude"), field("Ad idea", idea), field("Scenes", count), h("div.grid.cols-2", field("Actor", actor), field("Product", product)), actorPicker(actor), field("Format", aspect), field("Keyframe model", imageModel), field("Video model", videoModel, "image-to-video"), field("Clip length", dur), h("button.btn.primary.block", { onclick: doPlan }, "Plan scenes with Claude"));
+  const left = h("div.card.stack", brainBadge(), field("Ad idea", idea), field("Scenes", count), h("div.grid.cols-2", field("Actor", actor), field("Product", product)), actorPicker(actor), field("Format", aspect), field("Keyframe model", imageModel), field("Video model", videoModel, "image-to-video"), field("Clip length", dur), h("button.btn.primary.block", { onclick: doPlan }, "Plan scenes with Claude"));
   root.append(page("Scene Builder", "Turn one idea into a multi-scene ad: Claude storyboards it, every scene gets a keyframe with the same actor and product, then each is animated and stitched.", h("div.split", left, h("div.stack", h("div.card", board), res.el))));
   loadInto(res, "source=scene-builder");
 }

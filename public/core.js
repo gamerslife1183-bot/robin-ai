@@ -471,6 +471,11 @@ export function keyOk(provider) {
   if (provider === "google") return !!(S.config.keys?.google || S.config.keys?.vertex);
   return !!S.config.keys?.[provider];
 }
+// Brain features (research, scripts, agent) run on Claude when there's a key, otherwise on the local model.
+export function brainBadge() {
+  const local = !S.config.keys?.anthropic || (S.config.defaults?.llm || "").startsWith("local:");
+  return local ? h("div.badge", { title: "Runs on your own PC with Ollama (Settings → Local). Add a Claude key to use Claude instead.", style: { alignSelf: "flex-start", width: "fit-content", marginBottom: "10px" } }, "Runs on your local model (Ollama)") : null;
+}
 // A Vertex AI key covers Google's Gemini models only; Imagen and Veo need the AI Studio key.
 export function modelKeyOk(m) {
   if (m.provider === "google" && !S.config.keys?.google) return !!S.config.keys?.vertex && m.id.startsWith("google:gemini");
